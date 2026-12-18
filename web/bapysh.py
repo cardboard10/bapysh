@@ -1,8 +1,82 @@
+def solve_math(s):
+        s=s.replace(" ","")
+        output=0
+        if s[0]=="-":s="0"+s
+        i=0
+        while i in range(len(s)):
+                j=i
+                if s[i]=="(":
+                   o=p(i-1,s)
+                   if not o is False:
+                           j,e=o
+                           #s[i:j+1]=solve_math(e[1:-1])
+                           sa=s[:i]
+                           sb=str(solve_math(e[1:-1]))
+                           sc=s[(j+1):]
+                           s=sa+sb+sc
+                i+=1
+        sects=[]
+        k=0
+        while True:
+                oi=[]
+                oi.append(next(s,k,"+"))
+                oi.append(next(s,k,"/"))
+                oi.append(next(s,k,"-"))
+                oi.append(next(s,k,"*"))
+                if min(oi)==99999999999999999999999999999999999999999999999999999:break
+                sects.append(s[k:min(oi)])
+                sects.append(s[min(oi)])
+                k=min(oi)+1
+        sects.append(s[k:])
+        while True:
+                try:    i1=sects.index("*")
+                except: i1=99999999999999999999999999999999999999999999999999999
+                try:    i2=sects.index("/")
+                except: i2=99999999999999999999999999999999999999999999999999999
+                if i1==99999999999999999999999999999999999999999999999999999 and i2==99999999999999999999999999999999999999999999999999999:
+                        break
+                if i1<i2:
+                        i=i1
+                        sects[i-1]=float(sects[i-1])*float(sects[i+1])
+                else:
+                        i=i2
+                        sects[i-1]=float(sects[i-1])/float(sects[i+1])
+                sects.pop(i)
+                sects.pop(i)
+        while True:
+                try:    i1=sects.index("+")
+                except: i1=99999999999999999999999999999999999999999999999999999
+                try:    i2=sects.index("-")
+                except: i2=99999999999999999999999999999999999999999999999999999
+                if i1==99999999999999999999999999999999999999999999999999999 and i2==99999999999999999999999999999999999999999999999999999:
+                        break
+                if i1<i2:
+                        i=i1
+                        sects[i-1]=float(sects[i-1])+float(sects[i+1])
+                else:
+                        i=i2
+                        sects[i-1]=float(sects[i-1])-float(sects[i+1])
+                sects.pop(i)
+                sects.pop(i)
+        print(sects)
+        return str(sects[0])
+
+
+
+
+
+
+
+
+
+
+
+
 from pathlib import Path
 class sh:
         vars={"PATH":[str(Path.home()/"bin").replace("\\","/").replace("C:","")]}
-        home="/Users/lando/"
-        cwd="/Users/lando/"
+        home=str(Path.home()).replace("\\","/").replace("C:","")
+        cwd=home
 import sys
 sys.modules['_sh']=sh
 def next(s,prev_i,c):
@@ -35,16 +109,7 @@ def p(i,s):
         else:return False
 def sh_exe(s):
         if s=="":return None
-        #if s[0] in ["\"","'"]:                                 #|
-        #        cmd=s[1:next_we(s,0,s[0])]                     #|
-        #        if s[len(cmd)+2]!=" ":error("syntax error")    #|
-        #        i=len(cmd)+2                                   #|
-        #else:                                                  #| removed by gemini
-        #        cmd=s[:next_we(s,0," ")]                       #|
-        #        i=len(cmd)                                     #|
-        #args=[]                                                #|
-        #argv=split(s,i,[cmd])                                  #|
-        argv = split(s)                                         #| added by gemini
+        argv = split(s)#added by gemini
         return exe(argv)
 def split(s,i=-1,args=None):
         if args==None:args=[]
@@ -83,7 +148,9 @@ def split(s,i=-1,args=None):
         return args
 def inline_exe(argv):
         for i in range(len(argv)):
-                if argv[i].startswith("$("):
+                if argv[i].startswith("$(("):
+                        argv[i]=solve_math(argv[i][3:-2])
+                elif argv[i].startswith("$("):
                         argv[i]=exe(split(argv[i][2:-1]))
                 elif argv[i][0]=="$":
                         argv[i]=sh.vars[argv[i][1:]]
@@ -165,46 +232,16 @@ def print(*s,end="\\n"):
         elif data["__shoutput__"]!=0:
                 print(data['__shoutput__'])
         return data['__stdout__']
-def calc(argv):
-        if len(argv)>1:
-                error("syntax error")
-                return None
-        for c in argv[0]:
-                if c not in list('0123456789+-/*%^!&|.() '):
-                        error("syntax error")
-                        return None
-        print(argv)
-        output=eval(" ".join(argv[0]))
-        return output
 def exe(argv):
         if argv[0].endswith("="):
                 sh.vars[argv[0][:-1]]=exe(argv[1:])
                 return None
-        #if type(argv[0])==list:
-        #        for i in range(len(argv[0])):
-        #                argv[0][i]=exe(argv[0][i])
-        if argv[0][0] in list('0123456789'):
-                return calc(argv)
         argv=inline_exe(argv)
         argv=abs_path(argv)
         if type(argv[0])!=list:
                 return run_cmd(argv)
         else:
-                for i in range(len(argv)):
-                        if type(argv)!=list:
-                                argv[i]=str(argv[i])
-                o=''
-                def f(l):
-                        o=""
-                        for i in l:
-                                if type(i)==list:
-                                        o+="("
-                                        o+=f(i)
-                                        o+=")"
-                                else:o+=str(i)
-                        return o
-                o=f(argv)
-                return eval(o)
+                pass
 error=print
 
 
