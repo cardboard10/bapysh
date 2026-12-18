@@ -1,11 +1,13 @@
+from builtins import print as PRINT
+import _sh
 import os
 import sys
-output=os.listdir(sys.argv[1])
+fp=sys.argv[1]
+PRINT(f"fp={fp}")
+#if not (fp[0] in list('/')):
+#	PRINT("i will fix you")
+#	fp="./"+fp
+#	fp=_sh.abs_path([fp])[0]
+fp=_sh.util.paths.abs(fp)
+output=os.listdir(fp)
 print("\n".join(output))
-"""
-if len(sys.argv)>2:
-    output=os.listdir(sys.argv[1])
-    print("\n".join(output))
-else:
-    print(f"error too many arguments({len(sys.argv)}")
-"""

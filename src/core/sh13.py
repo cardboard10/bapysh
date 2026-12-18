@@ -1,9 +1,29 @@
+def debug1(e=None):
+        import inspect
+        frame = inspect.currentframe()
+        info=inspect.getframeinfo(frame)
+        print(info.filename,info.lineno,e)
+def debug2(e):
+        import traceback
+        tb_list = traceback.extract_tb(e.__traceback__)
+        last_frame = tb_list[-1]
+        print(last_frame.filename,last_frame.lineno-len(sh.init.split("\n")),last_frame.line,e)
+debug=debug2
 import sys
 
+class util:
+        class paths:
+                def abs(fp):
+                        if not (fp[0] in list('/.\\~')):
+                                fp="./"+fp
+                                fp=abs_path([fp])[0]
+                        if fp[0] in list('.~'):
+                                fp=abs_path([fp])[0]
+                        return fp
 def get_and_init_home():
         try:
                 from pathlib import Path
-                return str(Path.home())
+                return str(Path.home()).replace("C:\\","/").replace("C:/","/").replace("C:","/").replace("\\","/")
         except:
                 try:os.mkdir("/home/")
                 except:pass
@@ -11,18 +31,29 @@ def get_and_init_home():
                 except:pass
                 return "/home/User/"
 def join_path(a,b):
-        if a.endswith("/"):a.pop(-1)
-        if b.startswith("/"):b.pop(0)
+        if a.endswith("/"):a=a[:-1]
+        if b.startswith("/"):b=b[1:]
         return a+"/"+b
 HOME=get_and_init_home()
 class sh:
-        home=HOME
+        init="""
+import sys
+sys.argv={argv!r}
+def exit(r):
+        globals()['__shoutput__']=r
+        raise Exception()
+def print(*s,end="\\n"):
+        o=""
+        for i in s:o+=str(i)+" "
+        o+=end
+        globals()['__stdout__']+=o
+"""
+        util=util
         vars={
-                "PATH":["/bin/",join_path(home,"/bin/")],
-                #"HOME":HOME,
-                #"PWD":HOME
+                "PATH":"/Users/lando/source/repos/bapysh/web/bin"+":"+"/bin/"+":"+join_path(HOME,"/bin/"),
+                "HOME":HOME,
+                "PWD":HOME
         }
-        cwd=HOME
 sys.modules['_sh']=sh
 
 def solve_math(s):
@@ -85,7 +116,6 @@ def solve_math(s):
                         sects[i-1]=float(sects[i-1])-float(sects[i+1])
                 sects.pop(i)
                 sects.pop(i)
-        print(sects)
         return str(sects[0])
 def next(s,prev_i,c):
         try:
@@ -130,6 +160,22 @@ def split(s,i=-1,args=None):
                         o=p(i+1,s)
                         i=o[0]
                         args.append("$"+o[1])
+                elif s[i+1]=="$" and s[i+2]!="(":
+                        name=""
+                        while True:
+                                i+=1
+                                try:s[i+1]
+                                except:break
+                                if s[i+1] in list('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'):
+                                        name+=s[i+1]
+                                else:
+                                        if s[i+1]!=" ":
+                                                s=list(s)
+                                                s.insert(i+1," ")
+                                                s="".join(s)
+                                        #i-=1
+                                        break
+                        args.append("$"+name)
                 elif s[i+1] in ["\"","'"]:
                         arg=s[i+1:next_we(s,i+1,s[i+1])+1]
                         i+=len(arg)
@@ -162,6 +208,18 @@ def inline_exe(argv):
                 elif argv[i].startswith("$("):
                         argv[i]=exe(split(argv[i][2:-1]))
                 elif argv[i][0]=="$":
+                        """
+                        s=argv[i]
+                        z=0
+                        name=""
+                        while True:
+                                z+=1
+                                if s[z] in list('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'):
+                                        name+=s[z]
+                                else:
+                                        z-=1
+                                        break
+                        """
                         argv[i]=sh.vars[argv[i][1:]]
                 elif argv[i][0]=="(":
                         a2=split(argv[i][1:-1])
@@ -169,25 +227,25 @@ def inline_exe(argv):
                         argv[i]=a2
         return argv
 def abs_path(argv):
-        cwd=sh.cwd
-        home=sh.home
+        pwd=sh.vars["PWD"]
+        home=sh.vars["HOME"]
         for i in range(len(argv)):
-                if not isinstance(argv[i], str): continue # credit to gemini4neon for this line
+                if not isinstance(argv[i], str): continue   # credit to gemini4neon for this line
                 if argv[i].startswith("./"):
-                        if not cwd.startswith("/"):
-                                cwd="/"+cwd
-                        if not cwd.endswith("/"):cwd+="/"
-                        argv[i]=cwd+argv[i][2:]
+                        if not pwd.startswith("/"):
+                                pwd="/"+pwd
+                        if not pwd.endswith("/"):pwd+="/"
+                        argv[i]=pwd+argv[i][2:]
                 elif argv[i].startswith("~/"):
                         if not home.startswith("/"):
                                 home="/"+home
                         if not home.endswith("/"):home+="/"
                         argv[i]=home+argv[i][2:]
                 elif argv[i].startswith("../"):
-                        if cwd.endswith("/"):
-                                np="/".join(cwd.split("/")[:-2])
+                        if pwd.endswith("/"):
+                                np="/".join(pwd.split("/")[:-2])
                         else:
-                                np="/".join(cwd.split("/")[:-1])
+                                np="/".join(pwd.split("/")[:-1])
                         if not np.startswith("/"):
                                 np="/"+np
                         if not np.endswith("/"):
@@ -196,7 +254,7 @@ def abs_path(argv):
         return argv
 def from_path(cmd):
         if not cmd.startswith("/"):
-                for bin_dir in sh.vars["PATH"]:
+                for bin_dir in sh.vars["PATH"].split(":"):
                         if not bin_dir.endswith("/"): bin_dir+="/"
                         try:
                                 open(bin_dir+cmd).close()
@@ -214,18 +272,7 @@ def run_cmd(argv):
                 error(f"{argv[0]} command not found")
                 return None
         old_argv=sys.argv.copy()
-        init=f"""
-import sys
-sys.argv={str(argv)}
-def exit(r):
-        globals()['__shoutput__']=r
-        raise Exception()
-def print(*s,end="\\n"):
-        o=""
-        for i in s:o+=str(i)+" "
-        o+=end
-        globals()['__stdout__']+=o
-"""
+        init=sh.init.format(argv=argv,str=str)
         f=open(cmd)
         fc=f.read()
         f.close()
@@ -233,7 +280,7 @@ def print(*s,end="\\n"):
         try:
                 exec(init+"\n"+fc,data)
         except Exception as E:
-                print(E)
+                debug(E)
         sys.argv=old_argv
         if data["__shoutput__"]!=0 and type(data["__shoutput__"])==int:
                 print(f"command exited with error code {data['__shoutput__']}")
@@ -243,7 +290,7 @@ def print(*s,end="\\n"):
 def exe(argv):
         if argv[0].endswith("="):
                 #sh.vars[argv[0][:-1]]=exe(argv[1:])
-                sh.vars[argv[0][:-1]]=inline_exe(argv[1:])[0]
+                sh.vars[argv[0][:-1]]="".join(inline_exe(argv[1:]))
                 return None
         argv=inline_exe(argv)
         argv=abs_path(argv)
@@ -264,3 +311,9 @@ def enter():
                         if len(set(o) - set(" \n\r\t"))>0:
                                 print(o.strip())
                 s=input(">>")
+
+
+if __name__ == "__main__":
+        enter()
+
+

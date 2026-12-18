@@ -1,0 +1,5 @@
+import sys
+f=open(sys.argv[1])
+fc=f.read()
+f.close()
+print(fc)

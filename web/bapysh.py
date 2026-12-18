@@ -1,5 +1,25 @@
+def debug1(e=None):
+        import inspect
+        frame = inspect.currentframe()
+        info=inspect.getframeinfo(frame)
+        print(info.filename,info.lineno,e)
+def debug2(e):
+        import traceback
+        tb_list = traceback.extract_tb(e.__traceback__)
+        last_frame = tb_list[-1]
+        print(last_frame.filename,last_frame.lineno-len(sh.init.split("\n")),last_frame.line,e)
+debug=debug2
 import sys
 
+class util:
+        class paths:
+                def abs(fp):
+                        if not (fp[0] in list('/.\\~')):
+                                fp="./"+fp
+                                fp=abs_path([fp])[0]
+                        if fp[0] in list('.~'):
+                                fp=abs_path([fp])[0]
+                        return fp
 def get_and_init_home():
         try:
                 from pathlib import Path
@@ -16,8 +36,21 @@ def join_path(a,b):
         return a+"/"+b
 HOME=get_and_init_home()
 class sh:
+        init="""
+import sys
+sys.argv={argv!r}
+def exit(r):
+        globals()['__shoutput__']=r
+        raise Exception()
+def print(*s,end="\\n"):
+        o=""
+        for i in s:o+=str(i)+" "
+        o+=end
+        globals()['__stdout__']+=o
+"""
+        util=util
         vars={
-                "PATH":"/bin/"+":"+join_path(HOME,"/bin/"),
+                "PATH":"/Users/lando/source/repos/bapysh/web/bin"+":"+"/bin/"+":"+join_path(HOME,"/bin/"),
                 "HOME":HOME,
                 "PWD":HOME
         }
@@ -197,7 +230,7 @@ def abs_path(argv):
         pwd=sh.vars["PWD"]
         home=sh.vars["HOME"]
         for i in range(len(argv)):
-                if not isinstance(argv[i], str): continue # credit to gemini4neon for this line
+                if not isinstance(argv[i], str): continue   # credit to gemini4neon for this line
                 if argv[i].startswith("./"):
                         if not pwd.startswith("/"):
                                 pwd="/"+pwd
@@ -239,18 +272,7 @@ def run_cmd(argv):
                 error(f"{argv[0]} command not found")
                 return None
         old_argv=sys.argv.copy()
-        init=f"""
-import sys
-sys.argv={str(argv)}
-def exit(r):
-        globals()['__shoutput__']=r
-        raise Exception()
-def print(*s,end="\\n"):
-        o=""
-        for i in s:o+=str(i)+" "
-        o+=end
-        globals()['__stdout__']+=o
-"""
+        init=sh.init.format(argv=argv,str=str)
         f=open(cmd)
         fc=f.read()
         f.close()
@@ -258,7 +280,7 @@ def print(*s,end="\\n"):
         try:
                 exec(init+"\n"+fc,data)
         except Exception as E:
-                print(E)
+                debug(E)
         sys.argv=old_argv
         if data["__shoutput__"]!=0 and type(data["__shoutput__"])==int:
                 print(f"command exited with error code {data['__shoutput__']}")
@@ -289,3 +311,9 @@ def enter():
                         if len(set(o) - set(" \n\r\t"))>0:
                                 print(o.strip())
                 s=input(">>")
+
+
+if __name__ == "__main__":
+        enter()
+
+

@@ -1,0 +1,8 @@
+import _sh
+import os
+import sys
+
+fp=sys.argv[1]
+fp=_sh.util.paths.abs(fp)
+try:os.remove(fp)
+except:os.removedirs(fp)

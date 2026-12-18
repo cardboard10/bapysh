@@ -1,0 +1,5 @@
+from builtins import print as PRINT
+PRINT("running mkdir")
+import os
+import sys
+os.mkdir(sys.argv[1])
