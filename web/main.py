@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from pyodide.http import pyfetch
-from pyscript import document, when
+from pyscript import document, when, window
 
 # Import the user's bapysh library (mounted via PyScript's config.files)
 import bapysh
@@ -33,6 +33,8 @@ import bapysh
 output_el = document.getElementById("terminal-output")
 input_el = document.getElementById("cmd-input")
 run_btn = document.getElementById("run-btn")
+upload_btn = document.getElementById("upload-btn")
+zip_input_el = document.getElementById("zip-upload-input")
 quick_cmds_el = document.getElementById("quick-cmds")
 status_badge = document.getElementById("status-badge")
 status_dot = document.getElementById("status-dot")
@@ -205,6 +207,57 @@ def list_all_path_commands():
     return sorted(commands)
 
 
+async def _discover_github_pages_bin_files():
+    """
+    Fallback for GitHub Pages, which does not serve HTML directory listings.
+    Queries the public GitHub Contents API to list files inside ./bin/.
+    """
+    host = str(window.location.hostname or "").lower()
+    if not host.endswith(".github.io"):
+        return []
+
+    owner = host[: -len(".github.io")]
+    raw_path = str(window.location.pathname or "/")
+    if raw_path.endswith(".html"):
+        raw_path = raw_path.rsplit("/", 1)[0] + "/"
+    segments = [seg for seg in raw_path.split("/") if seg]
+
+    # Try project site (<owner>.github.io/<repo>/...) first, then user/org site
+    candidates = []
+    if segments:
+        repo = segments[0]
+        sub = "/".join(segments[1:] + ["bin"])
+        candidates.append((repo, sub))
+    user_repo = f"{owner}.github.io"
+    user_sub = "/".join(segments + ["bin"])
+    if (user_repo, user_sub) not in candidates:
+        candidates.append((user_repo, user_sub))
+
+    for repo, bin_path in candidates:
+        api_url = f"https://api.github.com/repos/{owner}/{repo}/contents/{bin_path}"
+        try:
+            resp = await pyfetch(api_url)
+            if not resp.ok:
+                continue
+            data = json.loads(await resp.string())
+            if isinstance(data, list):
+                names = [
+                    item["name"]
+                    for item in data
+                    if isinstance(item, dict)
+                    and item.get("type") == "file"
+                    and isinstance(item.get("name"), str)
+                    and not item["name"].startswith(".")
+                    and item["name"] not in ("index.html", "manifest.json")
+                ]
+                if names:
+                    return sorted(names)
+        except Exception:
+            continue
+
+    return []
+
+
 async def load_bin_directory():
     """
     Discover and fetch all command files from ./bin/ on the web server and
@@ -213,6 +266,7 @@ async def load_bin_directory():
     Supports:
     1. Optional ./bin/manifest.json containing a JSON list of filenames
     2. Automatic HTML directory listing (e.g. `python -m http.server`)
+    3. Automatic GitHub Contents API discovery on `*.github.io`
     """
     target_dirs = _get_target_bin_dirs()
     filenames = []
@@ -238,6 +292,10 @@ async def load_bin_directory():
                 filenames = _extract_bin_filenames(parser.links)
         except Exception:
             pass
+
+    # Strategy 3: GitHub Pages fallback via the public GitHub Contents API
+    if not filenames:
+        filenames = await _discover_github_pages_bin_files()
 
     # Fetch each discovered file and write it into the virtual bin directories
     loaded = []
@@ -397,18 +455,13 @@ def on_quick_cmd_click(event):
             input_el.focus()
 
 
-@when("change", "#zip-upload-input")
-async def on_zip_upload(event):
+async def _process_zip_upload(uploaded_file):
     """
     Extract an uploaded .zip archive directly into the VFS root (/)
     so that archive(/bin) lands in /bin, and ensure /bin is in PATH.
     """
-    files = event.target.files
-    if not files or files.length == 0:
-        return
-
-    uploaded_file = files.item(0)
     filename = uploaded_file.name
+    append_line(f"Extracting '{filename}' into / ...", "text-slate-400")
 
     try:
         array_buf = await uploaded_file.arrayBuffer()
@@ -456,8 +509,18 @@ async def on_zip_upload(event):
         append_line(f"Error extracting '{filename}': {exc}", "text-rose-400")
     finally:
         # Reset input so the same file can be re-uploaded after edits
-        event.target.value = ""
+        if zip_input_el:
+            zip_input_el.value = ""
         input_el.focus()
+
+
+@when("change", "#zip-upload-input")
+def on_zip_upload(event):
+    """Schedule async .zip extraction when a file is chosen."""
+    files = event.target.files
+    if not files or files.length == 0:
+        return
+    asyncio.ensure_future(_process_zip_upload(files.item(0)))
 
 
 # ---------------------------------------------------------------------------
@@ -481,7 +544,7 @@ async def initialize_repl():
             )
         else:
             append_line(
-                "No commands loaded from ./bin/ (ensure ./bin/ exists and is served by your local server).\n",
+                "No commands loaded from ./bin/ (on static hosts like GitHub Pages, add a ./bin/manifest.json or upload a .zip).\n",
                 "text-amber-300",
             )
 
@@ -493,10 +556,14 @@ async def initialize_repl():
         status_dot.className = "w-2 h-2 rounded-full bg-emerald-400"
         status_text.textContent = "Ready"
 
-        # Enable command input and Run button
+        # Enable command input, Run button, and Upload FS control
         input_el.disabled = False
         input_el.placeholder = "Enter a bapysh command..."
         run_btn.disabled = False
+        if zip_input_el:
+            zip_input_el.disabled = False
+        if upload_btn:
+            upload_btn.classList.remove("opacity-40", "pointer-events-none")
         input_el.focus()
     except Exception:
         append_line("Failed to initialize bapysh REPL:", "text-rose-400 font-semibold")
