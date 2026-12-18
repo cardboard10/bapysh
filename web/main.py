@@ -9,10 +9,12 @@ Acts as a standalone web REPL frontend for bapysh.py:
 """
 
 import asyncio
+import io
 import json
 import os
 import sys
 import traceback
+import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote
@@ -148,6 +150,61 @@ def _get_target_bin_dirs():
     return unique_targets
 
 
+def ensure_root_bin_in_path(prioritize=False):
+    """
+    Ensure /bin exists in the VFS and is registered in bapysh.sh.vars["PATH"].
+    If prioritize=True, /bin is placed at the front of PATH so uploaded commands
+    take precedence.
+    """
+    Path("/bin").mkdir(parents=True, exist_ok=True)
+
+    sh_obj = getattr(bapysh, "sh", None)
+    if sh_obj is None:
+        return
+    sh_vars = getattr(sh_obj, "vars", None)
+    if not isinstance(sh_vars, dict):
+        return
+
+    path_list = sh_vars.get("PATH")
+    if not isinstance(path_list, list):
+        sh_vars["PATH"] = ["/bin"]
+        return
+
+    # Normalize check for /bin or /bin/
+    existing = [p for p in path_list if p.rstrip("/") == "/bin"]
+    if prioritize:
+        for p in existing:
+            path_list.remove(p)
+        path_list.insert(0, "/bin")
+    elif not existing:
+        path_list.append("/bin")
+
+
+def list_all_path_commands():
+    """Collect sorted, unique command names available across all PATH directories."""
+    commands = set()
+    search_dirs = [Path("/bin")]
+
+    sh_obj = getattr(bapysh, "sh", None)
+    sh_vars = getattr(sh_obj, "vars", None) if sh_obj is not None else None
+    if isinstance(sh_vars, dict) and isinstance(sh_vars.get("PATH"), list):
+        for entry in sh_vars["PATH"]:
+            if isinstance(entry, str) and entry:
+                search_dirs.append(Path(entry))
+
+    for bin_dir in search_dirs:
+        if not bin_dir.is_dir():
+            continue
+        try:
+            for item in bin_dir.iterdir():
+                if item.is_file() and not item.name.startswith("."):
+                    commands.add(item.name)
+        except Exception:
+            continue
+
+    return sorted(commands)
+
+
 async def load_bin_directory():
     """
     Discover and fetch all command files from ./bin/ on the web server and
@@ -200,20 +257,20 @@ async def load_bin_directory():
 
 
 def render_quick_commands(commands):
-    """Populate the top quick-command bar with the commands loaded from ./bin/."""
+    """Populate the top quick-command bar with the commands available in PATH."""
     if not quick_cmds_el:
         return
 
     quick_cmds_el.innerHTML = ""
     label = document.createElement("span")
     label.className = "text-xs text-slate-400 shrink-0 font-medium"
-    label.textContent = "./bin/:"
+    label.textContent = "PATH bins:"
     quick_cmds_el.appendChild(label)
 
     if not commands:
         empty_note = document.createElement("span")
         empty_note.className = "text-xs text-slate-500 italic"
-        empty_note.textContent = "No commands found in ./bin/"
+        empty_note.textContent = "No commands found in PATH"
         quick_cmds_el.appendChild(empty_note)
         return
 
@@ -331,13 +388,76 @@ def on_clear_click(event):
 
 @when("click", "#quick-cmds")
 def on_quick_cmd_click(event):
-    """Run a command when one of the dynamically loaded ./bin/ buttons is clicked."""
+    """Run a command when one of the dynamically loaded command buttons is clicked."""
     btn = event.target.closest(".quick-cmd")
     if btn:
         cmd = btn.getAttribute("data-cmd")
         if cmd:
             execute_command(cmd)
             input_el.focus()
+
+
+@when("change", "#zip-upload-input")
+async def on_zip_upload(event):
+    """
+    Extract an uploaded .zip archive directly into the VFS root (/)
+    so that archive(/bin) lands in /bin, and ensure /bin is in PATH.
+    """
+    files = event.target.files
+    if not files or files.length == 0:
+        return
+
+    uploaded_file = files.item(0)
+    filename = uploaded_file.name
+
+    try:
+        array_buf = await uploaded_file.arrayBuffer()
+        raw_bytes = bytes(array_buf.to_py())
+
+        extracted_files = 0
+        extracted_dirs = 0
+
+        with zipfile.ZipFile(io.BytesIO(raw_bytes), "r") as zf:
+            for info in zf.infolist():
+                # Normalize archive paths and guard against path traversal
+                parts = [
+                    p for p in info.filename.replace("\\", "/").split("/")
+                    if p and p != "."
+                ]
+                if not parts or ".." in parts:
+                    continue
+
+                dest = Path("/").joinpath(*parts)
+                if info.is_dir():
+                    dest.mkdir(parents=True, exist_ok=True)
+                    extracted_dirs += 1
+                else:
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(zf.read(info.filename))
+                    extracted_files += 1
+
+        # Ensure /bin exists and is prioritized in bapysh's PATH
+        ensure_root_bin_in_path(prioritize=True)
+        all_cmds = list_all_path_commands()
+        render_quick_commands(all_cmds)
+
+        append_line(
+            f"Mounted '{filename}' into / ({extracted_files} file(s), {extracted_dirs} dir(s)). /bin is in PATH.",
+            "text-sky-400 font-semibold",
+        )
+        if all_cmds:
+            append_line(
+                f"Available commands: {', '.join(all_cmds)}",
+                "text-slate-400",
+            )
+    except zipfile.BadZipFile:
+        append_line(f"Error: '{filename}' is not a valid .zip archive.", "text-rose-400")
+    except Exception as exc:
+        append_line(f"Error extracting '{filename}': {exc}", "text-rose-400")
+    finally:
+        # Reset input so the same file can be re-uploaded after edits
+        event.target.value = ""
+        input_el.focus()
 
 
 # ---------------------------------------------------------------------------
@@ -348,7 +468,9 @@ async def initialize_repl():
     """Load ./bin/ commands into the virtual filesystem and enable the UI."""
     try:
         loaded_cmds = await load_bin_directory()
-        render_quick_commands(loaded_cmds)
+        ensure_root_bin_in_path(prioritize=False)
+        all_cmds = list_all_path_commands()
+        render_quick_commands(all_cmds)
 
         clear_terminal()
         append_line("bapysh Web REPL ready!", "text-sky-400 font-semibold")
