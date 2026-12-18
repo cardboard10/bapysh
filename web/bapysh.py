@@ -1,3 +1,5 @@
+from pathlib import Path
+import sys
 def solve_math(s):
         s=s.replace(" ","")
         output=0
@@ -23,17 +25,17 @@ def solve_math(s):
                 oi.append(next(s,k,"/"))
                 oi.append(next(s,k,"-"))
                 oi.append(next(s,k,"*"))
-                if min(oi)==99999999999999999999999999999999999999999999999999999:break
+                if min(oi)==sys.maxsize:break
                 sects.append(s[k:min(oi)])
                 sects.append(s[min(oi)])
                 k=min(oi)+1
         sects.append(s[k:])
         while True:
                 try:    i1=sects.index("*")
-                except: i1=99999999999999999999999999999999999999999999999999999
+                except: i1=sys.maxsize
                 try:    i2=sects.index("/")
-                except: i2=99999999999999999999999999999999999999999999999999999
-                if i1==99999999999999999999999999999999999999999999999999999 and i2==99999999999999999999999999999999999999999999999999999:
+                except: i2=sys.maxsize
+                if i1==sys.maxsize and i2==sys.maxsize:
                         break
                 if i1<i2:
                         i=i1
@@ -45,10 +47,10 @@ def solve_math(s):
                 sects.pop(i)
         while True:
                 try:    i1=sects.index("+")
-                except: i1=99999999999999999999999999999999999999999999999999999
+                except: i1=sys.maxsize
                 try:    i2=sects.index("-")
-                except: i2=99999999999999999999999999999999999999999999999999999
-                if i1==99999999999999999999999999999999999999999999999999999 and i2==99999999999999999999999999999999999999999999999999999:
+                except: i2=sys.maxsize
+                if i1==sys.maxsize and i2==sys.maxsize:
                         break
                 if i1<i2:
                         i=i1
@@ -62,35 +64,23 @@ def solve_math(s):
         return str(sects[0])
 
 
-
-
-
-
-
-
-
-
-
-
-from pathlib import Path
 class sh:
         vars={"PATH":[str(Path.home()/"bin").replace("\\","/").replace("C:","")]}
         home=str(Path.home()).replace("\\","/").replace("C:","")
         cwd=home
-import sys
 sys.modules['_sh']=sh
 def next(s,prev_i,c):
         try:
                 oi=prev_i+1+s[prev_i+1:].index(c)
                 return oi
-        except:return 99999999999999999999999999999999999999999999999999999
+        except:return sys.maxsize
 def next_we(s,prev_i,c,e="\\"):
         oi=next(s,prev_i,c)
         try:
-                while s[oi-1]==e:
+                while oi>0 and s[oi-1]==e:
                         oi=next(s,oi,c)
-                        if oi==99999999999999999999999999999999999999999999999999999:return 99999999999999999999999999999999999999999999999999999
-        except:return 99999999999999999999999999999999999999999999999999999
+                        if oi==sys.maxsize:return sys.maxsize
+        except:return sys.maxsize
         return oi
 def p(i,s):
         j=i+1
@@ -127,7 +117,7 @@ def split(s,i=-1,args=None):
                         i+=len(arg)
                         args.append(arg[1:-1])
                 else:
-                        arg=s[i+1:next_we(s,i+1," ")]
+                        arg=s[i+1:next_we(s,i," ")]
                         args.append(arg)
                         i+=len(arg)
                 if i + 1 < len(s) and s[i+1]==" ":
@@ -136,11 +126,11 @@ def split(s,i=-1,args=None):
                         break
         for i in range(len(args)):
                 s=args[i]
-                prev_i=0
+                prev_i=-1
                 while True:
                         j=next_we(s, prev_i, "\\")
                         prev_i=j
-                        if j==99999999999999999999999999999999999999999999999999999:break
+                        if j==sys.maxsize:break
                         s=list(s)
                         s.pop(j)
                         s="".join(s)
@@ -148,6 +138,7 @@ def split(s,i=-1,args=None):
         return args
 def inline_exe(argv):
         for i in range(len(argv)):
+                if len(argv[i])==0:continue
                 if argv[i].startswith("$(("):
                         argv[i]=solve_math(argv[i][3:-2])
                 elif argv[i].startswith("$("):
@@ -204,7 +195,6 @@ def run_cmd(argv):
         if not cmd:
                 error(f"{argv[0]} command not found")
                 return None
-        import sys
         old_argv=sys.argv.copy()
         init=f"""
 import sys
@@ -234,7 +224,8 @@ def print(*s,end="\\n"):
         return data['__stdout__']
 def exe(argv):
         if argv[0].endswith("="):
-                sh.vars[argv[0][:-1]]=exe(argv[1:])
+                #sh.vars[argv[0][:-1]]=exe(argv[1:])
+                sh.vars[argv[0][:-1]]=inline_exe(argv[1:])[0]
                 return None
         argv=inline_exe(argv)
         argv=abs_path(argv)
