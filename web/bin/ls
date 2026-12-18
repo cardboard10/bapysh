@@ -1,0 +1,11 @@
+import os
+import sys
+output=os.listdir(sys.argv[1])
+print("\n".join(output))
+"""
+if len(sys.argv)>2:
+    output=os.listdir(sys.argv[1])
+    print("\n".join(output))
+else:
+    print(f"error too many arguments({len(sys.argv)}")
+"""

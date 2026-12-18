@@ -1,0 +1,3 @@
+import _sh
+
+print(_sh.cwd)

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>bapysh Web REPL</title>
+
+    <!-- Tailwind CSS for responsive styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: Inter for UI, JetBrains Mono for terminal -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+    <!-- PyScript Core CSS and JS -->
+    <link rel="stylesheet" href="https://pyscript.net/releases/2024.11.1/core.css" />
+    <script type="module" src="https://pyscript.net/releases/2024.11.1/core.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .font-mono-code {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Subtle custom scrollbar for the terminal output */
+        #terminal-output::-webkit-scrollbar {
+            width: 8px;
+        }
+        #terminal-output::-webkit-scrollbar-track {
+            background: #0f172a;
+            border-radius: 8px;
+        }
+        #terminal-output::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 8px;
+        }
+        #terminal-output::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center justify-center p-3 sm:p-6">
+
+    <!-- Main Terminal Window Container -->
+    <main class="w-full max-w-4xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col h-[88vh] sm:h-[82vh]">
+
+        <!-- Top Window Title Bar -->
+        <header class="shrink-0 bg-slate-800/80 border-b border-slate-700/80 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+                <!-- Decorative window dots -->
+                <div class="flex items-center gap-1.5">
+                    <span class="w-3 h-3 rounded-full bg-rose-500/90 inline-block"></span>
+                    <span class="w-3 h-3 rounded-full bg-amber-400/90 inline-block"></span>
+                    <span class="w-3 h-3 rounded-full bg-emerald-400/90 inline-block"></span>
+                </div>
+                <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-200 font-mono-code">
+                    bapysh <span class="text-slate-400 font-normal">— PyScript REPL</span>
+                </h1>
+            </div>
+
+            <!-- Status Badge & Clear Button -->
+            <div class="flex items-center gap-2">
+                <span id="status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                    <span id="status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="status-text">Loading PyScript...</span>
+                </span>
+                <button
+                    id="clear-btn"
+                    type="button"
+                    class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-700 hover:bg-slate-600 active:scale-95 text-slate-200 transition cursor-pointer"
+                    title="Clear terminal output"
+                >
+                    Clear
+                </button>
+            </div>
+        </header>
+
+        <!-- Dynamic ./bin/ Command Bar (populated automatically by main.py) -->
+        <section
+            id="quick-cmds"
+            class="shrink-0 bg-slate-900/90 border-b border-slate-800 px-4 py-2 flex items-center gap-2 overflow-x-auto min-h-[42px]"
+        >
+            <span class="text-xs text-slate-400 shrink-0 font-medium">./bin/:</span>
+            <span class="text-xs text-slate-500 italic">Loading commands...</span>
+        </section>
+
+        <!-- Scrollable Terminal Output Area -->
+        <section
+            id="terminal-output"
+            class="flex-1 min-h-0 w-full p-4 overflow-y-auto font-mono-code text-sm leading-relaxed space-y-1 bg-slate-950/60"
+            aria-live="polite"
+        >
+            <div class="text-slate-400">Initializing Python runtime and loading <span class="text-sky-400">bapysh.py</span>...</div>
+        </section>
+
+        <!-- Command Input Bar -->
+        <footer class="shrink-0 bg-slate-900 border-t border-slate-800 p-3 sm:p-4">
+        <!-- Command Input Bar -->
+        <footer class="bg-slate-900 border-t border-slate-800 p-3 sm:p-4">
+            <div class="flex items-center gap-2 bg-slate-950 border border-slate-700 focus-within:border-sky-500 rounded-xl px-3 py-2 transition">
+                <span class="font-mono-code text-emerald-400 font-semibold select-none">&gt;&gt;</span>
+                <input
+                    id="cmd-input"
+                    type="text"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    disabled
+                    placeholder="Waiting for bapysh to load..."
+                    class="w-full bg-transparent text-slate-100 placeholder-slate-500 font-mono-code text-sm focus:outline-none disabled:opacity-50"
+                />
+                <button
+                    id="run-btn"
+                    type="button"
+                    disabled
+                    class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-medium transition shrink-0 cursor-pointer"
+                >
+                    Run
+                </button>
+            </div>
+            <p class="mt-2 text-xs text-slate-500 flex flex-wrap justify-between gap-1">
+                <span>Press <kbd class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono-code">Enter</kbd> to run, <kbd class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono-code">&uarr;</kbd>/<kbd class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono-code">&darr;</kbd> for history.</span>
+                <span>Loads external <code class="text-slate-400">main.py</code>, <code class="text-slate-400">bapysh.py</code> &amp; <code class="text-slate-400">./bin/</code> via PyScript.</span>
+            </p>
+        </footer>
+    </main>
+
+    <!--
+        PyScript Entry Point:
+        - Mounts your local ./bapysh.py into PyScript's virtual filesystem.
+        - Runs ./main.py, which imports bapysh as a library and connects it to the UI.
+    -->
+    <script
+        type="py"
+        src="./main.py"
+        config='{"files": {"./bapysh.py": "./bapysh.py"}}'
+    ></script>
+</body>
+</html>
