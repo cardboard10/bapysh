@@ -1,13 +1,16 @@
-import sys
-import _sh
-from pathlib import Path
-p=sys.argv[1]
-P=Path(p)
-
-if P.exists():
-	if P.is_dir():
-		_sh.cwd=p
+try:
+	import sys
+	import _sh
+	pwd=_sh.vars["PWD"]
+	from pathlib import Path
+	p=sys.argv[1]
+	P=Path(p)
+	
+	if P.exists():
+		if P.is_dir():
+			pwd=p
+		else:
+			exit(f"{p} is not a directory")
 	else:
-		exit(f"{p} is not a directory")
-else:
-	exit(f"{p} no such file or directory")
+		exit(f"{p} no such file or directory")
+except Exception as E:print(E)
