@@ -297,6 +297,13 @@
 
     def is_useful_entry(item):
         """Filter out hidden dotfiles and common repo config files."""
+        name = item.get("name", "")
+        if not name or name.startswith(".") or name.startswith("_"):
+            return False
+        if name.lower() in IGNORED_NAMES:
+            return False
+        return True
+
     def build_site_url(base_url, item_path, item_type, is_simulation=False, user="", repo="", strip_prefix=""):
         """
         Build a clickable URL for a discovered file or directory.
