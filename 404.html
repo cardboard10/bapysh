@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>404 — Page Not Found</title>
+
+  <!-- PyScript 2026.7.2 -->
+  <link rel="stylesheet" href="https://pyscript.net/releases/2026.7.2/core.css" />
+  <script type="module" src="https://pyscript.net/releases/2026.7.2/core.js"></script>
+
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --danger: #f85149;
+      --success: #3fb950;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1rem;
+    }
+
+    main {
+      width: 100%;
+      max-width: 640px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 2rem;
+    }
+
+    .code {
+      font-size: 3.5rem;
+      font-weight: 700;
+      color: var(--danger);
+      line-height: 1;
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      margin-bottom: 1rem;
+    }
+
+    .path-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.75rem 1rem;
+      font-size: 0.9rem;
+      color: var(--muted);
+      word-break: break-all;
+      margin-bottom: 1.5rem;
+    }
+
+    .path-box span {
+      color: var(--text);
+    }
+
+    #suggestion {
+      display: none;
+      background: rgba(63, 185, 80, 0.1);
+      border: 1px solid var(--success);
+      border-radius: 6px;
+      padding: 0.75rem 1rem;
+      margin-bottom: 1.5rem;
+      font-size: 0.9rem;
+    }
+
+    h2 {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+    }
+
+    #status {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 0.75rem;
+    }
+
+    #file-list {
+      list-style: none;
+      display: grid;
+      gap: 0.4rem;
+      margin-bottom: 1.5rem;
+    }
+
+    #file-list li a {
+      display: block;
+      padding: 0.5rem 0.75rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 0.9rem;
+      transition: border-color 0.15s ease;
+    }
+
+    #file-list li a:hover {
+      border-color: var(--accent);
+    }
+
+    .actions {
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-block;
+      padding: 0.55rem 1rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    .btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    a {
+      color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="code">404</div>
+    <h1>Page not found</h1>
+
+    <div class="path-box">
+      $ cat <span id="missing-path">...</span><br />
+      bapysh: No such file or directory
+    </div>
+
+    <div id="suggestion"></div>
+
+    <h2>Available in /web</h2>
+    <p id="status">Loading directory listing...</p>
+    <ul id="file-list"></ul>
+
+    <div class="actions">
+      <a class="btn" id="home-link" href="/bapysh/">← Home</a>
+      <a class="btn" href="https://github.com/cardboard10/bapysh">GitHub Repo</a>
+    </div>
+  </main>
+
+  <script type="mpy" async>
+    from pyscript import document, window, fetch
+
+    API_URL = "https://api.github.com/repos/cardboard10/bapysh/contents/web"
+    # Adjust if you use a custom domain (set to "") instead of username.github.io/bapysh/
+    BASE_PATH = "/bapysh"
+    IGNORED = {"404.html", "CNAME", ".nojekyll"}
+
+    def levenshtein(a, b):
+        if len(a) < len(b):
+            a, b = b, a
+        prev = list(range(len(b) + 1))
+        for i, ca in enumerate(a, 1):
+            curr = [i]
+            for j, cb in enumerate(b, 1):
+                cost = 0 if ca == cb else 1
+                curr.append(min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost))
+            prev = curr
+        return prev[-1]
+
+    def build_href(item):
+        name = item["name"]
+        suffix = "/" if item["type"] == "dir" else ""
+        if name == "index.html":
+            return f"{BASE_PATH}/"
+        return f"{BASE_PATH}/{name}{suffix}"
+
+    async def load_pages():
+        pathname = window.location.pathname
+        document.getElementById("missing-path").textContent = pathname
+        document.getElementById("home-link").href = f"{BASE_PATH}/"
+
+        status_el = document.getElementById("status")
+        list_el = document.getElementById("file-list")
+        suggestion_el = document.getElementById("suggestion")
+
+        try:
+            response = await fetch(API_URL)
+            if not response.ok:
+                status_el.textContent = f"Could not load directory (HTTP {response.status})."
+                return
+
+            items = await response.json()
+        except Exception as err:
+            status_el.textContent = f"Could not reach GitHub API: {err}"
+            return
+
+        # Filter to visible pages/folders
+        entries = [
+            item for item in items
+            if item["name"] not in IGNORED and not item["name"].startswith(".")
+        ]
+
+        if not entries:
+            status_el.textContent = "No public pages found."
+            return
+
+        status_el.style.display = "none"
+
+        # Render directory links
+        for item in entries:
+            li = document.createElement("li")
+            a = document.createElement("a")
+            a.href = build_href(item)
+            label = f"{item['name']}/" if item["type"] == "dir" else item["name"]
+            a.textContent = label
+            li.appendChild(a)
+            list_el.appendChild(li)
+
+        # Find closest filename match for the requested path
+        target = pathname.rstrip("/").split("/")[-1].lower()
+        if target:
+            best_item = None
+            best_dist = 999
+            for item in entries:
+                candidate = item["name"].lower()
+                # Compare both with and without .html extension
+                stem = candidate[:-5] if candidate.endswith(".html") else candidate
+                dist = min(levenshtein(target, candidate), levenshtein(target, stem))
+                if dist < best_dist:
+                    best_dist = dist
+                    best_item = item
+
+            if best_item and best_dist <= max(3, len(target) // 2):
+                suggestion_el.textContent = "Did you mean: "
+                link = document.createElement("a")
+                link.href = build_href(best_item)
+                link.textContent = best_item["name"]
+                suggestion_el.appendChild(link)
+                suggestion_el.appendChild(document.createTextNode("?"))
+                suggestion_el.style.display = "block"
+
+    await load_pages()
+  </script>
+</body>
+</html>
