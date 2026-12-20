@@ -5,267 +5,631 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>404 — Page Not Found</title>
 
-  <!-- PyScript 2026.7.2 -->
-  <link rel="stylesheet" href="https://pyscript.net/releases/2026.7.2/core.css" />
-  <script type="module" src="https://pyscript.net/releases/2026.7.2/core.js"></script>
+  <!-- Fonts: Inter for UI and JetBrains Mono for paths/code -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Tailwind CSS CDN (absolute URL so it works from any nested directory) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'media',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- PyScript Core (MicroPython runtime loads in milliseconds) -->
+  <link rel="stylesheet" href="https://pyscript.net/releases/2025.11.1/core.css" />
+  <script type="module" src="https://pyscript.net/releases/2025.11.1/core.js"></script>
 
   <style>
-    :root {
-      --bg: #0d1117;
-      --surface: #161b22;
-      --border: #30363d;
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --accent: #58a6ff;
-      --danger: #f85149;
-      --success: #3fb950;
+    /* Subtle background dot grid with radial fade, adapting to light/dark mode */
+    .bg-grid-pattern {
+      background-image: radial-gradient(rgba(148, 163, 184, 0.28) 1px, transparent 1px);
+      background-size: 24px 24px;
     }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
+    @media (prefers-color-scheme: dark) {
+      .bg-grid-pattern {
+        background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+      }
     }
-
-    body {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      background-color: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 2rem 1rem;
-    }
-
-    main {
-      width: 100%;
-      max-width: 640px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 2rem;
-    }
-
-    .code {
-      font-size: 3.5rem;
-      font-weight: 700;
-      color: var(--danger);
-      line-height: 1;
-      margin-bottom: 0.5rem;
-    }
-
-    h1 {
-      font-size: 1.25rem;
-      font-weight: 600;
-      margin-bottom: 1rem;
-    }
-
-    .path-box {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 0.75rem 1rem;
-      font-size: 0.9rem;
-      color: var(--muted);
-      word-break: break-all;
-      margin-bottom: 1.5rem;
-    }
-
-    .path-box span {
-      color: var(--text);
-    }
-
-    #suggestion {
-      display: none;
-      background: rgba(63, 185, 80, 0.1);
-      border: 1px solid var(--success);
-      border-radius: 6px;
-      padding: 0.75rem 1rem;
-      margin-bottom: 1.5rem;
-      font-size: 0.9rem;
-    }
-
-    h2 {
-      font-size: 0.85rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--muted);
-      margin-bottom: 0.75rem;
-    }
-
-    #status {
-      color: var(--muted);
-      font-size: 0.9rem;
-      margin-bottom: 0.75rem;
-    }
-
-    #file-list {
-      list-style: none;
-      display: grid;
-      gap: 0.4rem;
-      margin-bottom: 1.5rem;
-    }
-
-    #file-list li a {
-      display: block;
-      padding: 0.5rem 0.75rem;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      color: var(--accent);
-      text-decoration: none;
-      font-size: 0.9rem;
-      transition: border-color 0.15s ease;
-    }
-
-    #file-list li a:hover {
-      border-color: var(--accent);
-    }
-
-    .actions {
-      display: flex;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-    }
-
-    .btn {
-      display: inline-block;
-      padding: 0.55rem 1rem;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
-      text-decoration: none;
-      font-size: 0.85rem;
-      cursor: pointer;
-    }
-
-    .btn:hover {
-      border-color: var(--accent);
-      color: var(--accent);
-    }
-
-    a {
-      color: var(--accent);
+    /* Hide PyScript's default loading splash if any appears */
+    py-splash {
+      display: none !important;
     }
   </style>
 </head>
-<body>
-  <main>
-    <div class="code">404</div>
-    <h1>Page not found</h1>
 
-    <div class="path-box">
-      $ cat <span id="missing-path">...</span><br />
-      bapysh: No such file or directory
-    </div>
+<body class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased selection:bg-indigo-500/20 selection:text-indigo-600 dark:selection:text-indigo-300 flex flex-col">
 
-    <div id="suggestion"></div>
+  <!-- Subtle top ambient glow and grid overlay -->
+  <div class="fixed inset-0 pointer-events-none bg-grid-pattern [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_75%)]"></div>
 
-    <h2>Available in /web</h2>
-    <p id="status">Loading directory listing...</p>
-    <ul id="file-list"></ul>
+  <!-- Main Content Wrapper -->
+  <main class="relative z-10 flex-1 flex items-center justify-center px-4 py-12 sm:px-6 lg:px-8">
+    <div class="w-full max-w-2xl">
 
-    <div class="actions">
-      <a class="btn" id="home-link" href="/bapysh/">← Home</a>
-      <a class="btn" href="https://github.com/cardboard10/bapysh">GitHub Repo</a>
+      <!-- Core 404 Card -->
+      <section class="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xl shadow-slate-200/50 dark:shadow-black/40 p-6 sm:p-10">
+
+        <!-- Status Pill -->
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-50 dark:bg-rose-500/10 border border-rose-200/70 dark:border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-semibold tracking-wide uppercase mb-6">
+          <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+          Error 404
+        </div>
+
+        <!-- Headline & Description -->
+        <h1 class="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-white">
+          Page not found
+        </h1>
+        <p class="mt-3 text-base text-slate-600 dark:text-slate-400 leading-relaxed">
+          Sorry, we couldn&rsquo;t find the page you&rsquo;re looking for. It may have been moved, renamed, or deleted.
+        </p>
+
+        <!-- Requested Path Display -->
+        <div class="mt-5 flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/70 text-sm overflow-x-auto">
+          <svg class="w-4 h-4 shrink-0 text-slate-400 dark:text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244" />
+          </svg>
+          <code id="requested-path" class="font-mono text-xs sm:text-sm text-slate-700 dark:text-slate-300 whitespace-nowrap">
+            Detecting path...
+          </code>
+        </div>
+
+        <!-- Primary Navigation Actions -->
+        <div class="mt-6 flex flex-wrap items-center gap-3">
+          <a
+            id="home-link"
+            href="/"
+            class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-sm font-medium shadow-sm transition-all active:scale-[0.98]"
+          >
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75" />
+            </svg>
+            Back to home
+          </a>
+
+          <button
+            id="back-btn"
+            type="button"
+            class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-sm font-medium shadow-sm transition-all active:scale-[0.98]"
+          >
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+            </svg>
+            Go back
+          </button>
+        </div>
+
+        <!-- Divider -->
+        <div class="my-8 border-t border-slate-200/80 dark:border-slate-800"></div>
+
+        <!-- Dynamic GitHub Contents API Explorer Section -->
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Helpful Links &amp; Nearby Files
+            </h2>
+            <span id="repo-badge" class="hidden inline-flex items-center gap-1.5 text-xs font-mono text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-lg"></span>
+          </div>
+
+          <!-- Loading Skeleton (replaced once PyScript finishes querying GitHub API) -->
+          <div id="loading-state" class="space-y-2.5">
+            <div class="h-11 rounded-xl bg-slate-100 dark:bg-slate-800/70 animate-pulse"></div>
+            <div class="h-11 rounded-xl bg-slate-100 dark:bg-slate-800/70 animate-pulse"></div>
+            <div class="h-11 rounded-xl bg-slate-100 dark:bg-slate-800/70 animate-pulse w-3/4"></div>
+          </div>
+
+          <!-- "Did you mean?" Fuzzy Match Banner -->
+          <div id="suggestion-box" class="hidden mb-4"></div>
+
+          <!-- Directory Listing Container -->
+          <div id="directory-header" class="hidden mb-2.5 text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 flex-wrap"></div>
+          <ul id="contents-list" class="hidden space-y-1.5"></ul>
+
+          <!-- Fallback / Error Message Container -->
+          <div id="status-message" class="hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-4 text-sm text-slate-600 dark:text-slate-400"></div>
+        </div>
+
+        <!--
+          Local / Preview Simulator (ONLY shown when not hosted on *.github.io).
+          Allows testing the GitHub Contents API integration directly from localhost or preview panes.
+        -->
+        <div id="preview-simulator" class="hidden mt-6 pt-6 border-t border-dashed border-slate-200 dark:border-slate-800">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <span class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+              Preview Mode &mdash; Test Any GitHub Pages Repo
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">
+            Because this page isn&rsquo;t currently running on a <code class="font-mono">*.github.io</code> domain, enter a public GitHub repo and missing path below to test how it behaves live:
+          </p>
+          <form id="sim-form" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input
+              id="sim-user"
+              type="text"
+              placeholder="user (e.g. pyscript)"
+              value="pyscript"
+              class="w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <input
+              id="sim-repo"
+              type="text"
+              placeholder="repo (e.g. pyscript)"
+              value="pyscript"
+              class="w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <input
+              id="sim-path"
+              type="text"
+              placeholder="missing path (e.g. docs/readm)"
+              value="docs/readm"
+              class="w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <button
+              id="sim-submit"
+              type="submit"
+              class="sm:col-span-3 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition-all active:scale-[0.99]"
+            >
+              Simulate 404 Lookup via GitHub API
+            </button>
+          </form>
+        </div>
+
+      </section>
+
+      <!-- Minimal Realistic Footer -->
+      <footer class="mt-6 flex flex-wrap items-center justify-between gap-2 px-2 text-xs text-slate-400 dark:text-slate-500">
+        <span id="footer-host">GitHub Pages</span>
+        <a
+          id="repo-github-link"
+          href="https://github.com"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="hidden hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
+        >
+          View repository on GitHub &rarr;
+        </a>
+      </footer>
+
     </div>
   </main>
 
+  <!-- PyScript Logic (MicroPython with top-level async support) -->
   <script type="mpy" async>
-    from pyscript import document, window, fetch
+    from pyscript import document, window, fetch, when
 
-    API_URL = "https://api.github.com/repos/cardboard10/bapysh/contents/web"
-    # Adjust if you use a custom domain (set to "") instead of username.github.io/bapysh/
-    BASE_PATH = "/bapysh"
-    IGNORED = {"404.html", "CNAME", ".nojekyll"}
+    # -------------------------------------------------------------------------
+    # Utility Helpers (pure MicroPython, no external stdlib dependencies)
+    # -------------------------------------------------------------------------
 
-    def levenshtein(a, b):
-        if len(a) < len(b):
-            a, b = b, a
-        prev = list(range(len(b) + 1))
-        for i, ca in enumerate(a, 1):
-            curr = [i]
-            for j, cb in enumerate(b, 1):
-                cost = 0 if ca == cb else 1
-                curr.append(min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost))
+    def escape_html(text):
+        """Safely escape HTML special characters to prevent XSS."""
+        if not text:
+            return ""
+        return (
+            str(text)
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace('"', "&quot;")
+            .replace("'", "&#39;")
+        )
+
+    def encode_path(path_str):
+        """Encode each segment of a repo path for GitHub API & browser URLs."""
+        if not path_str:
+            return ""
+        parts = [p for p in path_str.split("/") if p]
+        return "/".join(window.encodeURIComponent(p) for p in parts)
+
+    def similarity_score(a, b):
+        """
+        Compute a normalized similarity score (0.0 to 1.0) between two strings
+        using Levenshtein edit distance + substring bonus for typo detection.
+        """
+        a = a.lower().strip()
+        b = b.lower().strip()
+        if not a or not b:
+            return 0.0
+        if a == b:
+            return 1.0
+
+        # Strip common web extensions for fairer comparison (e.g. 'about' vs 'about.html')
+        def strip_ext(s):
+            for ext in (".html", ".htm", ".md"):
+                if s.endswith(ext):
+                    return s[:-len(ext)]
+            return s
+
+        a_clean = strip_ext(a)
+        b_clean = strip_ext(b)
+        if a_clean == b_clean:
+            return 0.95
+
+        # Levenshtein distance
+        m, n = len(a_clean), len(b_clean)
+        prev = list(range(n + 1))
+        for i in range(1, m + 1):
+            curr = [i] + [0] * n
+            for j in range(1, n + 1):
+                cost = 0 if a_clean[i - 1] == b_clean[j - 1] else 1
+                curr[j] = min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost)
             prev = curr
-        return prev[-1]
 
-    def build_href(item):
-        name = item["name"]
-        suffix = "/" if item["type"] == "dir" else ""
-        if name == "index.html":
-            return f"{BASE_PATH}/"
-        return f"{BASE_PATH}/{name}{suffix}"
+        max_len = max(m, n)
+        score = 1.0 - (prev[n] / max_len) if max_len > 0 else 0.0
 
-    async def load_pages():
-        pathname = window.location.pathname
-        document.getElementById("missing-path").textContent = pathname
-        document.getElementById("home-link").href = f"{BASE_PATH}/"
+        # Bonus if one is a substring of the other
+        if a_clean in b_clean or b_clean in a_clean:
+            score = min(0.92, score + 0.25)
+        return score
 
-        status_el = document.getElementById("status")
-        list_el = document.getElementById("file-list")
-        suggestion_el = document.getElementById("suggestion")
+    # Files that are usually repository metadata rather than browsable pages
+    IGNORED_NAMES = {
+        "404.html",
+        "cname",
+        ".nojekyll",
+        ".gitignore",
+        ".gitattributes",
+        ".ds_store",
+        "license",
+        "license.md",
+        "license.txt",
+        "robots.txt",
+        "package.json",
+        "package-lock.json",
+        "gemfile",
+        "gemfile.lock",
+        "_config.yml",
+    }
+
+    def is_useful_entry(item):
+        """Filter out hidden dotfiles and common repo config files."""
+        name = item.get("name", "")
+        if not name or name.startswith(".") or name.startswith("_"):
+            return False
+        if name.lower() in IGNORED_NAMES:
+            return False
+        return True
+
+    def build_site_url(base_url, item_path, item_type, is_simulation=False, user="", repo=""):
+        """
+        Build a clickable URL for a discovered file or directory.
+        On real GitHub Pages, links directly to the site URL.
+        In preview simulation mode, links to the GitHub Pages URL for that repo.
+        """
+        encoded = encode_path(item_path)
+        trailing = "/" if item_type == "dir" else ""
+        if is_simulation:
+            if repo.lower() == f"{user.lower()}.github.io":
+                return f"https://{user}.github.io/{encoded}{trailing}"
+            return f"https://{user}.github.io/{repo}/{encoded}{trailing}"
+        return f"{base_url}{encoded}{trailing}"
+
+    # -------------------------------------------------------------------------
+    # GitHub Contents API Client
+    # -------------------------------------------------------------------------
+
+    async def fetch_contents(user, repo, path=""):
+        """
+        Query https://api.github.com/repos/<user>/<repo>/contents/<path>
+        Returns (status_code, data_or_none).
+        """
+        encoded = encode_path(path)
+        url = f"https://api.github.com/repos/{user}/{repo}/contents/{encoded}"
+        if not encoded:
+            url = f"https://api.github.com/repos/{user}/{repo}/contents"
 
         try:
-            response = await fetch(API_URL)
-            if not response.ok:
-                status_el.textContent = f"Could not load directory (HTTP {response.status})."
+            resp = await fetch(
+                url,
+                headers={"Accept": "application/vnd.github.v3+json"},
+            )
+            if resp.ok:
+                data = await resp.json()
+                return resp.status, data
+            return resp.status, None
+        except Exception:
+            return 0, None
+
+    async def detect_github_pages_context():
+        """
+        Automatically determine (user, repo, base_url, missing_path, is_github_io)
+        from window.location so this 404.html works in ANY directory of ANY repo.
+        """
+        hostname = str(window.location.hostname or "").lower()
+        raw_path = str(window.location.pathname or "/")
+        try:
+            decoded_path = str(window.decodeURIComponent(raw_path))
+        except Exception:
+            decoded_path = raw_path
+
+        segments = [s for s in decoded_path.strip("/").split("/") if s]
+
+        # Standard GitHub Pages domain: <user>.github.io
+        if hostname.endswith(".github.io"):
+            user = hostname.split(".")[0]
+
+            # Check if the first path segment is a project repository
+            if len(segments) >= 1:
+                candidate_repo = segments[0]
+                status, data = await fetch_contents(user, candidate_repo, "")
+                if status == 200 and isinstance(data, list):
+                    return {
+                        "is_github_io": True,
+                        "user": user,
+                        "repo": candidate_repo,
+                        "base_url": f"/{window.encodeURIComponent(candidate_repo)}/",
+                        "missing_path": "/".join(segments[1:]),
+                        "display_path": decoded_path,
+                    }
+
+            # Otherwise, treat it as a User/Organization site (<user>.github.io)
+            return {
+                "is_github_io": True,
+                "user": user,
+                "repo": f"{user}.github.io",
+                "base_url": "/",
+                "missing_path": "/".join(segments),
+                "display_path": decoded_path,
+            }
+
+        # Non-GitHub-Pages environment (custom domain, localhost, or editor preview)
+        return {
+            "is_github_io": False,
+            "user": "",
+            "repo": "",
+            "base_url": "/",
+            "missing_path": "/".join(segments),
+            "display_path": decoded_path if decoded_path != "blank" else "/missing/page",
+        }
+
+    # -------------------------------------------------------------------------
+    # UI Rendering Functions
+    # -------------------------------------------------------------------------
+
+    def set_loading(is_loading):
+        loader = document.getElementById("loading-state")
+        if is_loading:
+            loader.classList.remove("hidden")
+            document.getElementById("suggestion-box").classList.add("hidden")
+            document.getElementById("directory-header").classList.add("hidden")
+            document.getElementById("contents-list").classList.add("hidden")
+            document.getElementById("status-message").classList.add("hidden")
+        else:
+            loader.classList.add("hidden")
+
+    def show_status_message(html_text):
+        box = document.getElementById("status-message")
+        box.innerHTML = html_text
+        box.classList.remove("hidden")
+
+    def render_results(user, repo, base_url, missing_path, found_dir, items, is_simulation=False):
+        """Render the fuzzy 'Did you mean?' card and nearby directory items."""
+        useful_items = [i for i in items if isinstance(i, dict) and is_useful_entry(i)]
+
+        # Sort directories first, then files alphabetically
+        useful_items.sort(key=lambda x: (0 if x.get("type") == "dir" else 1, x.get("name", "").lower()))
+
+        # 1. Fuzzy match against the missing filename
+        missing_segments = [s for s in missing_path.strip("/").split("/") if s]
+        target_name = missing_segments[-1] if missing_segments else ""
+
+        best_match = None
+        best_score = 0.0
+        if target_name and useful_items:
+            for item in useful_items:
+                sc = similarity_score(target_name, item.get("name", ""))
+                if sc > best_score:
+                    best_score = sc
+                    best_match = item
+
+        suggestion_box = document.getElementById("suggestion-box")
+        if best_match and best_score >= 0.45:
+            match_name = escape_html(best_match.get("name", ""))
+            match_path = best_match.get("path", "")
+            match_type = best_match.get("type", "file")
+            href = build_site_url(base_url, match_path, match_type, is_simulation, user, repo)
+            target_attr = ' target="_blank" rel="noopener noreferrer"' if is_simulation else ""
+
+            suggestion_box.innerHTML = f"""
+              <a href="{escape_html(href)}"{target_attr}
+                 class="group flex items-center justify-between gap-3 p-3.5 rounded-xl bg-indigo-50/80 hover:bg-indigo-100/80 dark:bg-indigo-500/10 dark:hover:bg-indigo-500/20 border border-indigo-200/80 dark:border-indigo-500/30 transition-all">
+                <div class="min-w-0">
+                  <div class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wide">
+                    Did you mean?
+                  </div>
+                  <div class="mt-0.5 text-sm font-medium text-slate-900 dark:text-white truncate font-mono">
+                    /{escape_html(match_path)}{"/" if match_type == "dir" else ""}
+                  </div>
+                </div>
+                <span class="shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm group-hover:translate-x-0.5 transition-transform">
+                  &rarr;
+                </span>
+              </a>
+            """
+            suggestion_box.classList.remove("hidden")
+        else:
+            suggestion_box.classList.add("hidden")
+
+        # 2. Directory Breadcrumb Header
+        dir_header = document.getElementById("directory-header")
+        display_dir = f"/{escape_html(found_dir)}" if found_dir else "/ (root)"
+        dir_header.innerHTML = f"""
+          <span>Showing contents of nearest valid directory:</span>
+          <code class="font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">{display_dir}</code>
+        """
+        dir_header.classList.remove("hidden")
+
+        # 3. Directory Listing
+        list_el = document.getElementById("contents-list")
+        if not useful_items:
+            show_status_message("No public web files were found in this directory.")
+            return
+
+        folder_icon = """
+          <svg class="w-4 h-4 shrink-0 text-amber-500 dark:text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12.75V12A2.25 2.25 0 014.5 9.75h15A2.25 2.25 0 0121.75 12v.75m-8.69-6.44l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v12a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9a2.25 2.25 0 00-2.25-2.25h-5.379a1.5 1.5 0 01-1.06-.44z" />
+          </svg>
+        """
+        file_icon = """
+          <svg class="w-4 h-4 shrink-0 text-slate-400 dark:text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+          </svg>
+        """
+
+        rows = []
+        # Limit to 12 items to keep the 404 page clean and scannable
+        for item in useful_items[:12]:
+            name = escape_html(item.get("name", ""))
+            item_path = item.get("path", "")
+            item_type = item.get("type", "file")
+            href = build_site_url(base_url, item_path, item_type, is_simulation, user, repo)
+            icon = folder_icon if item_type == "dir" else file_icon
+            badge = "Folder" if item_type == "dir" else "File"
+            target_attr = ' target="_blank" rel="noopener noreferrer"' if is_simulation else ""
+
+            rows.append(f"""
+              <li>
+                <a href="{escape_html(href)}"{target_attr}
+                   class="group flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-transparent hover:border-slate-200 dark:hover:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-all">
+                  <div class="flex items-center gap-3 min-w-0">
+                    {icon}
+                    <span class="text-sm font-medium text-slate-700 dark:text-slate-200 group-hover:text-slate-900 dark:group-hover:text-white truncate">
+                      {name}{"/" if item_type == "dir" else ""}
+                    </span>
+                  </div>
+                  <span class="shrink-0 text-xs text-slate-400 dark:text-slate-500 group-hover:text-indigo-500 dark:group-hover:text-indigo-400 transition-colors">
+                    {badge} &rarr;
+                  </span>
+                </a>
+              </li>
+            """)
+
+        list_el.innerHTML = "".join(rows)
+        list_el.classList.remove("hidden")
+
+    # -------------------------------------------------------------------------
+    # Core Lookup Workflow (walks up parent directories until a valid one is found)
+    # -------------------------------------------------------------------------
+
+    async def lookup_nearest_directory(user, repo, base_url, missing_path, is_simulation=False):
+        """
+        Walk up the directory hierarchy from missing_path until the GitHub
+        Contents API returns a valid directory listing (HTTP 200).
+        """
+        set_loading(True)
+
+        # Update repo badge & footer link
+        repo_badge = document.getElementById("repo-badge")
+        repo_badge.innerText = f"{user}/{repo}"
+        repo_badge.classList.remove("hidden")
+
+        gh_link = document.getElementById("repo-github-link")
+        gh_link.setAttribute("href", f"https://github.com/{user}/{repo}")
+        gh_link.classList.remove("hidden")
+
+        # Build list of candidate directories to check (from deepest parent up to root)
+        parts = [p for p in missing_path.strip("/").split("/") if p]
+        candidates = []
+        # Start from parent directory (if there's a filename) and walk up to ""
+        for i in range(len(parts) - 1, -1, -1):
+            candidates.append("/".join(parts[:i]))
+        if "" not in candidates:
+            candidates.append("")
+
+        last_status = 0
+        for candidate in candidates:
+            status, data = await fetch_contents(user, repo, candidate)
+            last_status = status
+            if status == 200 and isinstance(data, list):
+                set_loading(False)
+                render_results(user, repo, base_url, missing_path, candidate, data, is_simulation)
                 return
+            # Stop immediately if rate-limited (403)
+            if status == 403:
+                break
 
-            items = await response.json()
-        except Exception as err:
-            status_el.textContent = f"Could not reach GitHub API: {err}"
+        set_loading(False)
+        if last_status == 403:
+            show_status_message(
+                "GitHub API rate limit reached for this IP address. Use the <strong>Back to home</strong> button above to return to the site."
+            )
+        elif last_status == 404:
+            show_status_message(
+                f"Could not list repository contents for <code class='font-mono'>{escape_html(user)}/{escape_html(repo)}</code>. The repository may be private or does not exist."
+            )
+        else:
+            show_status_message(
+                "Unable to reach the GitHub API right now. Please check your connection or return to the homepage."
+            )
+
+    # -------------------------------------------------------------------------
+    # Event Handlers
+    # -------------------------------------------------------------------------
+
+    @when("click", "#back-btn")
+    def on_back_click(event):
+        if window.history.length > 1:
+            window.history.back()
+        else:
+            home_href = document.getElementById("home-link").getAttribute("href") or "/"
+            window.location.href = home_href
+
+    @when("submit", "#sim-form")
+    async def on_sim_submit(event):
+        event.preventDefault()
+        user = document.getElementById("sim-user").value.strip()
+        repo = document.getElementById("sim-repo").value.strip()
+        path = document.getElementById("sim-path").value.strip().lstrip("/")
+        if not user or not repo:
+            show_status_message("Please enter both a GitHub username and repository name.")
             return
 
-        # Filter to visible pages/folders
-        entries = [
-            item for item in items
-            if item["name"] not in IGNORED and not item["name"].startswith(".")
-        ]
+        document.getElementById("requested-path").innerText = f"/{repo}/{path}"
+        document.getElementById("home-link").setAttribute("href", f"https://{user}.github.io/{repo}/")
+        await lookup_nearest_directory(user, repo, "/", path, is_simulation=True)
 
-        if not entries:
-            status_el.textContent = "No public pages found."
-            return
+    # -------------------------------------------------------------------------
+    # Initialization
+    # -------------------------------------------------------------------------
 
-        status_el.style.display = "none"
+    ctx = await detect_github_pages_context()
+    document.getElementById("requested-path").innerText = ctx["display_path"]
+    document.getElementById("home-link").setAttribute("href", ctx["base_url"])
 
-        # Render directory links
-        for item in entries:
-            li = document.createElement("li")
-            a = document.createElement("a")
-            a.href = build_href(item)
-            label = f"{item['name']}/" if item["type"] == "dir" else item["name"]
-            a.textContent = label
-            li.appendChild(a)
-            list_el.appendChild(li)
-
-        # Find closest filename match for the requested path
-        target = pathname.rstrip("/").split("/")[-1].lower()
-        if target:
-            best_item = None
-            best_dist = 999
-            for item in entries:
-                candidate = item["name"].lower()
-                # Compare both with and without .html extension
-                stem = candidate[:-5] if candidate.endswith(".html") else candidate
-                dist = min(levenshtein(target, candidate), levenshtein(target, stem))
-                if dist < best_dist:
-                    best_dist = dist
-                    best_item = item
-
-            if best_item and best_dist <= max(3, len(target) // 2):
-                suggestion_el.textContent = "Did you mean: "
-                link = document.createElement("a")
-                link.href = build_href(best_item)
-                link.textContent = best_item["name"]
-                suggestion_el.appendChild(link)
-                suggestion_el.appendChild(document.createTextNode("?"))
-                suggestion_el.style.display = "block"
-
-    await load_pages()
+    if ctx["is_github_io"]:
+        document.getElementById("footer-host").innerText = str(window.location.hostname)
+        await lookup_nearest_directory(
+            ctx["user"],
+            ctx["repo"],
+            ctx["base_url"],
+            ctx["missing_path"],
+            is_simulation=False,
+        )
+    else:
+        # Running locally or in a preview iframe: reveal the simulator & run a sample lookup
+        document.getElementById("preview-simulator").classList.remove("hidden")
+        document.getElementById("requested-path").innerText = "/pyscript/docs/readm"
+        await lookup_nearest_directory(
+            "pyscript",
+            "pyscript",
+            "/",
+            "docs/readm",
+            is_simulation=True,
+        )
   </script>
 </body>
 </html>
