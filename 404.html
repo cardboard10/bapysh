@@ -297,20 +297,16 @@
 
     def is_useful_entry(item):
         """Filter out hidden dotfiles and common repo config files."""
-        name = item.get("name", "")
-        if not name or name.startswith(".") or name.startswith("_"):
-            return False
-        if name.lower() in IGNORED_NAMES:
-            return False
-        return True
-
-    def build_site_url(base_url, item_path, item_type, is_simulation=False, user="", repo=""):
+    def build_site_url(base_url, item_path, item_type, is_simulation=False, user="", repo="", strip_prefix=""):
         """
         Build a clickable URL for a discovered file or directory.
         On real GitHub Pages, links directly to the site URL.
         In preview simulation mode, links to the GitHub Pages URL for that repo.
         """
-        encoded = encode_path(item_path)
+        rel_path = item_path
+        if strip_prefix and rel_path.startswith(strip_prefix):
+            rel_path = rel_path[len(strip_prefix):]
+        encoded = encode_path(rel_path)
         trailing = "/" if item_type == "dir" else ""
         if is_simulation:
             if repo.lower() == f"{user.lower()}.github.io":
@@ -322,7 +318,7 @@
     # GitHub Contents API Client
     # -------------------------------------------------------------------------
 
-    async def fetch_contents(user, repo, path=""):
+    async def fetch_contents(user, repo, path="", ref=None):
         """
         Query https://api.github.com/repos/<user>/<repo>/contents/<path>
         Returns (status_code, data_or_none).
@@ -331,6 +327,8 @@
         url = f"https://api.github.com/repos/{user}/{repo}/contents/{encoded}"
         if not encoded:
             url = f"https://api.github.com/repos/{user}/{repo}/contents"
+        if ref:
+            url = f"{url}?ref={window.encodeURIComponent(ref)}"
 
         try:
             resp = await fetch(
@@ -366,6 +364,8 @@
             if len(segments) >= 1:
                 candidate_repo = segments[0]
                 status, data = await fetch_contents(user, candidate_repo, "")
+                if status != 200:
+                    status, data = await fetch_contents(user, candidate_repo, "", ref="gh-pages")
                 if status == 200 and isinstance(data, list):
                     return {
                         "is_github_io": True,
@@ -416,16 +416,20 @@
         box.innerHTML = html_text
         box.classList.remove("hidden")
 
-    def render_results(user, repo, base_url, missing_path, found_dir, items, is_simulation=False):
+    def render_results(user, repo, base_url, missing_path, found_dir, items, is_simulation=False, strip_prefix=""):
         """Render the fuzzy 'Did you mean?' card and nearby directory items."""
         useful_items = [i for i in items if isinstance(i, dict) and is_useful_entry(i)]
 
         # Sort directories first, then files alphabetically
         useful_items.sort(key=lambda x: (0 if x.get("type") == "dir" else 1, x.get("name", "").lower()))
 
-        # 1. Fuzzy match against the missing filename
+        # 1. Fuzzy match against the missing filename (skip if the URL itself is the found directory)
         missing_segments = [s for s in missing_path.strip("/").split("/") if s]
-        target_name = missing_segments[-1] if missing_segments else ""
+        found_clean = found_dir.strip("/")
+        if strip_prefix and found_clean.startswith(strip_prefix.strip("/")):
+            found_clean = found_clean[len(strip_prefix.strip("/")):].strip("/")
+        is_exact_dir = "/".join(missing_segments).lower() == found_clean.lower()
+        target_name = missing_segments[-1] if (missing_segments and not is_exact_dir) else ""
 
         best_match = None
         best_score = 0.0
@@ -438,10 +442,10 @@
 
         suggestion_box = document.getElementById("suggestion-box")
         if best_match and best_score >= 0.45:
-            match_name = escape_html(best_match.get("name", ""))
             match_path = best_match.get("path", "")
             match_type = best_match.get("type", "file")
-            href = build_site_url(base_url, match_path, match_type, is_simulation, user, repo)
+            display_match_path = match_path[len(strip_prefix):] if (strip_prefix and match_path.startswith(strip_prefix)) else match_path
+            href = build_site_url(base_url, match_path, match_type, is_simulation, user, repo, strip_prefix)
             target_attr = ' target="_blank" rel="noopener noreferrer"' if is_simulation else ""
 
             suggestion_box.innerHTML = f"""
@@ -452,7 +456,7 @@
                     Did you mean?
                   </div>
                   <div class="mt-0.5 text-sm font-medium text-slate-900 dark:text-white truncate font-mono">
-                    /{escape_html(match_path)}{"/" if match_type == "dir" else ""}
+                    /{escape_html(display_match_path)}{"/" if match_type == "dir" else ""}
                   </div>
                 </div>
                 <span class="shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm group-hover:translate-x-0.5 transition-transform">
@@ -466,7 +470,7 @@
 
         # 2. Directory Breadcrumb Header
         dir_header = document.getElementById("directory-header")
-        display_dir = f"/{escape_html(found_dir)}" if found_dir else "/ (root)"
+        display_dir = f"/{escape_html(found_clean)}" if found_clean else "/ (root)"
         dir_header.innerHTML = f"""
           <span>Showing contents of nearest valid directory:</span>
           <code class="font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">{display_dir}</code>
@@ -496,7 +500,7 @@
             name = escape_html(item.get("name", ""))
             item_path = item.get("path", "")
             item_type = item.get("type", "file")
-            href = build_site_url(base_url, item_path, item_type, is_simulation, user, repo)
+            href = build_site_url(base_url, item_path, item_type, is_simulation, user, repo, strip_prefix)
             icon = folder_icon if item_type == "dir" else file_icon
             badge = "Folder" if item_type == "dir" else "File"
             target_attr = ' target="_blank" rel="noopener noreferrer"' if is_simulation else ""
@@ -529,6 +533,9 @@
         """
         Walk up the directory hierarchy from missing_path until the GitHub
         Contents API returns a valid directory listing (HTTP 200).
+        Checks the full requested path first (in case it's a real directory
+        without an index.html), then walks up parent directories, and also
+        checks `gh-pages` branch and `/docs` folder before falling back to root.
         """
         set_loading(True)
 
@@ -541,26 +548,57 @@
         gh_link.setAttribute("href", f"https://github.com/{user}/{repo}")
         gh_link.classList.remove("hidden")
 
-        # Build list of candidate directories to check (from deepest parent up to root)
+        # Build non-root candidates starting from the full requested path down to top-level dir
         parts = [p for p in missing_path.strip("/").split("/") if p]
-        candidates = []
-        # Start from parent directory (if there's a filename) and walk up to ""
-        for i in range(len(parts) - 1, -1, -1):
-            candidates.append("/".join(parts[:i]))
-        if "" not in candidates:
-            candidates.append("")
+        non_root_candidates = ["/".join(parts[:i]) for i in range(len(parts), 0, -1)]
 
         last_status = 0
-        for candidate in candidates:
+
+        # 1. Try non-root candidates on the default branch
+        for candidate in non_root_candidates:
             status, data = await fetch_contents(user, repo, candidate)
             last_status = status
             if status == 200 and isinstance(data, list):
                 set_loading(False)
                 render_results(user, repo, base_url, missing_path, candidate, data, is_simulation)
                 return
-            # Stop immediately if rate-limited (403)
             if status == 403:
                 break
+
+        # 2. If not found on default branch, check `gh-pages` branch and `/docs` Pages folder
+        if non_root_candidates and last_status != 403:
+            for candidate in non_root_candidates[:2]:
+                status, data = await fetch_contents(user, repo, candidate, ref="gh-pages")
+                last_status = status
+                if status == 200 and isinstance(data, list):
+                    set_loading(False)
+                    render_results(user, repo, base_url, missing_path, candidate, data, is_simulation)
+                    return
+                if status == 403:
+                    break
+
+        if non_root_candidates and last_status != 403:
+            for candidate in non_root_candidates[:2]:
+                docs_candidate = f"docs/{candidate}"
+                status, data = await fetch_contents(user, repo, docs_candidate)
+                last_status = status
+                if status == 200 and isinstance(data, list):
+                    set_loading(False)
+                    render_results(user, repo, base_url, missing_path, docs_candidate, data, is_simulation, strip_prefix="docs/")
+                    return
+                if status == 403:
+                    break
+
+        # 3. Fallback to repository root
+        if last_status != 403:
+            status, data = await fetch_contents(user, repo, "")
+            if status != 200:
+                status, data = await fetch_contents(user, repo, "", ref="gh-pages")
+            last_status = status
+            if status == 200 and isinstance(data, list):
+                set_loading(False)
+                render_results(user, repo, base_url, missing_path, "", data, is_simulation)
+                return
 
         set_loading(False)
         if last_status == 403:
