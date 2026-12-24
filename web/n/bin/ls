@@ -1,0 +1,10 @@
+from builtins import print as PRINT
+import _sh
+import os
+import sys
+try:fp=sys.argv[1]
+except IndexError:fp=_sh.vars["PWD"]
+PRINT(f"fp={fp}")
+fp=_sh.util.paths.abs(fp)
+output=os.listdir(fp)
+print("\n".join(output))

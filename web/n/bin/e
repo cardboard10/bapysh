@@ -1,0 +1,710 @@
+"""
+bapysh command: edit (compact, disk-backed for PyGamer)
+Usage: edit [-n] <file>
+4x4 Keypad: type | SELECT: NAV/KB | START: Menu | A: Enter/Hit | B: BS
+"""
+
+import os, sys, gc, time
+
+try:
+    import _sh
+except ImportError:
+    _sh = None
+try:
+    import storage
+except ImportError:
+    storage = None
+try:
+    import board, displayio, analogio, keypad as _kp
+except ImportError:
+    board = displayio = analogio = _kp = None
+try:
+    import bitmaptools as _bt
+except ImportError:
+    _bt = None
+try:
+    from keypad_4x4 import FONT_4X5
+except ImportError:
+    FONT_4X5 = None
+
+
+def _abs(p):
+    """Resolve absolute path using bapysh utilities if available."""
+    return _sh.util.paths.abs(p) if _sh and hasattr(_sh, "util") else p
+
+
+def _kb():
+    """Retrieve the shared 4x4 keypad instance from _sh or __main__."""
+    kb = getattr(_sh, "kb", None) if _sh else None
+    if kb is None:
+        m = sys.modules.get("__main__")
+        kb = getattr(m, "kb", None) if m else None
+    return kb
+
+
+class Buf:
+    """Disk-backed sliding-window text buffer using .ed0/.ed1 swap files."""
+
+    WL = 20
+    WM = 32
+
+    def __init__(self, fp):
+        self.fp = fp
+        self.bk = None
+        self.tmp = False
+        self.new = False
+        self.sl = 0
+        self.ln = [""]
+        self.ws = 0
+        self.wo = 0
+        self.tot = 1
+        self.wd = False
+        self.fd = False
+        try:
+            n = 0
+            with open(fp, "r") as f:
+                while f.readline():
+                    n += 1
+            self.bk = fp
+            self.tot = max(1, n)
+            self.load(0)
+        except OSError:
+            self.new = True
+
+    @property
+    def mod(self):
+        return self.wd or self.fd
+
+    def _ntmp(self):
+        self.sl ^= 1
+        return self.fp + ".ed" + str(self.sl)
+
+    def _rm(self, p):
+        if p:
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+
+    def _merge(self, dst_p):
+        with open(dst_p, "w") as d:
+            if self.bk is None:
+                if not (len(self.ln) == 1 and self.ln[0] == ""):
+                    for s in self.ln:
+                        d.write(s + "\n")
+                return
+            with open(self.bk, "r") as s:
+                for _ in range(self.ws):
+                    r = s.readline()
+                    if not r:
+                        break
+                    d.write(r if r.endswith("\n") else r + "\n")
+                for x in self.ln:
+                    d.write(x + "\n")
+                for _ in range(self.wo):
+                    if not s.readline():
+                        break
+                while True:
+                    c = s.read(256)
+                    if not c:
+                        break
+                    d.write(c)
+
+    def flush(self):
+        if not self.wd:
+            return
+        t = self._ntmp()
+        self._merge(t)
+        old = self.bk if self.tmp else None
+        self.bk = t
+        self.tmp = True
+        self.wo = len(self.ln)
+        self.wd = False
+        self.fd = True
+        self._rm(old)
+        gc.collect()
+
+    def load(self, st):
+        if self.wd:
+            self.flush()
+        if self.bk is None:
+            return
+        st = max(0, min(st, max(0, self.tot - 1)))
+        nl = []
+        with open(self.bk, "r") as f:
+            for _ in range(st):
+                if not f.readline():
+                    break
+            for _ in range(self.WL):
+                r = f.readline()
+                if not r:
+                    break
+                nl.append(r.rstrip("\r\n").replace("\t", "    "))
+        self.ln = nl if nl else [""]
+        self.wo = len(nl)
+        self.ws = st
+        self.wd = False
+        gc.collect()
+
+    def need(self, lo, hi):
+        lo = max(0, lo)
+        hi = min(self.tot - 1, hi)
+        if lo >= self.ws and hi < self.ws + len(self.ln):
+            return True
+        try:
+            self.load(max(0, lo - 3))
+            return True
+        except OSError:
+            return False
+
+    def get(self, i):
+        r = i - self.ws
+        return self.ln[r] if 0 <= r < len(self.ln) else ""
+
+    def put(self, i, s):
+        self.ln[i - self.ws] = s
+        self.wd = True
+
+    def ins(self, i, s):
+        self.ln.insert(i - self.ws, s)
+        self.tot += 1
+        self.wd = True
+
+    def pop(self, i):
+        v = self.ln.pop(i - self.ws)
+        self.tot = max(1, self.tot - 1)
+        self.wd = True
+        return v
+
+    def trim(self, cl):
+        if len(self.ln) > self.WM:
+            try:
+                self.load(max(0, cl - 6))
+            except OSError:
+                pass
+
+    def save(self):
+        if not self.mod and not self.new:
+            return
+        t = self._ntmp()
+        self._merge(t)
+        old = self.bk if self.tmp else None
+        try:
+            self._rm(self.fp)
+            os.rename(t, self.fp)
+        except OSError:
+            with open(t, "r") as s, open(self.fp, "w") as d:
+                while True:
+                    c = s.read(256)
+                    if not c:
+                        break
+                    d.write(c)
+            self._rm(t)
+        self._rm(old)
+        self.bk = self.fp
+        self.tmp = self.new = self.wd = self.fd = False
+        self.wo = len(self.ln)
+        gc.collect()
+
+    def clean(self):
+        if self.tmp:
+            self._rm(self.bk)
+        self._rm(self.fp + ".ed0")
+        self._rm(self.fp + ".ed1")
+
+
+def _fill(bm, wm, hm, x, y, w, h, c):
+    """Fill a clipped rectangle on the bitmap."""
+    x1, y1 = max(0, x), max(0, y)
+    x2, y2 = min(x + w, wm), min(y + h, hm)
+    if x1 >= x2 or y1 >= y2:
+        return
+    if _bt:
+        _bt.fill_region(bm, x1, y1, x2, y2, c)
+    else:
+        for py in range(y1, y2):
+            for px in range(x1, x2):
+                bm[px, py] = c
+
+
+def _ch(bm, wm, hm, ch, x, y, c):
+    """Draw a single 4x5 font glyph."""
+    g = FONT_4X5.get(ch, FONT_4X5["?"])
+    for r, b in enumerate(g):
+        py = y + r
+        if 0 <= py < hm:
+            for k in range(4):
+                if b & (1 << (3 - k)):
+                    px = x + k
+                    if 0 <= px < wm:
+                        bm[px, py] = c
+
+
+def _txt(bm, wm, hm, s, x, y, c):
+    """Draw a string using the 4x5 font."""
+    for ch in s:
+        if x + 4 > wm:
+            break
+        if ch != " ":
+            _ch(bm, wm, hm, ch, x, y, c)
+        x += 5
+
+
+class Ed:
+    """4-color (5KB bitmap) PyGamer text editor with in-menu RW switch."""
+
+    def __init__(self, disp, buf, nums, kb):
+        self.d = disp
+        self.b = buf
+        self.fn = buf.fp.rstrip("/").split("/")[-1] or buf.fp
+        self.nums = nums
+        self.kb = kb
+        self.w = disp.width
+        self.h = disp.height
+        self.vh = self.h - 21
+        self.rows = max(1, self.vh // 7)
+        self.cols = max(1, (self.w - 5) // 5)
+        self.cl = self.cc = self.tl = self.co = 0
+        self.kbm = self.pin = self.mnu = self.cq = False
+        self.mi = 0
+        self.msg = "NEW" if buf.new else ""
+        self.mt = time.monotonic() + 2.0 if buf.new else 0.0
+        self._mc = None
+        self._mt = 0.0
+        self._st = None
+        self._pcl = -1
+
+        gc.collect()
+        # 4 colors = 2 bits/pixel = 5,120 bytes on 160x128
+        self.bm = displayio.Bitmap(self.w, self.h, 4)
+        p = displayio.Palette(4)
+        p[0], p[1], p[2], p[3] = 0x0B1120, 0xF3F4F6, 0x1E3A8A, 0x10B981
+        self.grp = displayio.Group()
+        self.grp.append(displayio.TileGrid(self.bm, pixel_shader=p))
+        self.hg = None
+        if kb and getattr(kb, "hud", None):
+            h = kb.hud
+            self.hg = displayio.Group()
+            self.hg.append(displayio.TileGrid(
+                h.bitmap, pixel_shader=h.palette,
+                x=max(0, self.w - h.width), y=9,
+            ))
+            self.hg.hidden = True
+            self.grp.append(self.hg)
+
+    def _say(self, s, t=2.0):
+        self.msg, self.mt = s, time.monotonic() + t
+
+    def _is_rw(self):
+        """Return True if '/' is currently mounted read/write for Python."""
+        if not storage:
+            return False
+        try:
+            return not storage.getmount("/").readonly
+        except Exception:
+            return False
+
+    def _toggle_rw(self):
+        """Toggle '/' between Python read/write (USB off) and read-only (USB on)."""
+        if not storage:
+            self._say("NO STORAGE", 2.0)
+            return
+        try:
+            if self._is_rw():
+                # Remount read-only and restore CIRCUITPY USB drive to host PC
+                try:
+                    storage.remount("/", readonly=True)
+                except Exception:
+                    pass
+                if hasattr(storage, "enable_usb_drive"):
+                    storage.enable_usb_drive()
+                self._say("FS: RO/USB", 2.0)
+            else:
+                # Disconnect host PC USB drive and open "/" as read/write for Python
+                if hasattr(storage, "unsafe_disable_usb_drive"):
+                    storage.unsafe_disable_usb_drive()
+                if storage.getmount("/").readonly:
+                    storage.remount("/", readonly=False)
+                self._say("FS: RW ON", 2.0)
+        except Exception:
+            self._say("RW ERR!", 2.5)
+
+    def _gut(self):
+        return min(len(str(max(1, self.b.tot))) + 1, 6) if self.nums else 0
+
+    def _sync(self):
+        if self.cl < self.tl:
+            self.tl = self.cl
+        elif self.cl >= self.tl + self.rows:
+            self.tl = self.cl - self.rows + 1
+        if not self.b.need(self.tl, self.tl + self.rows - 1):
+            self._say("RO FS!", 2.5)
+            lo, hi = self.b.ws, self.b.ws + len(self.b.ln) - 1
+            self.cl = max(lo, min(hi, self.cl))
+            self.tl = max(lo, min(hi, self.tl))
+        self.cc = min(self.cc, len(self.b.get(self.cl)))
+        tc = max(4, self.cols - self._gut())
+        if self.cc < self.co:
+            self.co = self.cc
+        elif self.cc >= self.co + tc:
+            self.co = self.cc - tc + 1
+
+    def _ins(self, s):
+        if s == "\n":
+            ln = self.b.get(self.cl)
+            self.b.put(self.cl, ln[: self.cc])
+            self.b.ins(self.cl + 1, ln[self.cc :])
+            self.cl += 1
+            self.cc = 0
+            self.b.trim(self.cl)
+        elif s == "\b":
+            self._bs()
+            return
+        elif s == "\t":
+            self._ins("    ")
+            return
+        elif s and s != "\x1b":
+            ln = self.b.get(self.cl)
+            self.b.put(self.cl, ln[: self.cc] + s + ln[self.cc :])
+            self.cc += len(s)
+        self._sync()
+
+    def _bs(self):
+        if self.cc > 0:
+            ln = self.b.get(self.cl)
+            self.b.put(self.cl, ln[: self.cc - 1] + ln[self.cc :])
+            self.cc -= 1
+        elif self.cl > 0:
+            if not self.b.need(self.cl - 1, self.cl):
+                self._say("RO FS!", 2.5)
+                return
+            pr = self.b.get(self.cl - 1)
+            cu = self.b.pop(self.cl)
+            self.cl -= 1
+            self.cc = len(pr)
+            self.b.put(self.cl, pr + cu)
+        self._sync()
+
+    def _mv(self, dx, dy):
+        if dy:
+            self.cl = max(0, min(self.b.tot - 1, self.cl + dy))
+        if dx < 0:
+            if self.cc > 0:
+                self.cc -= 1
+            elif self.cl > 0:
+                self.cl -= 1
+                self._sync()
+                self.cc = len(self.b.get(self.cl))
+        elif dx > 0:
+            if self.cc < len(self.b.get(self.cl)):
+                self.cc += 1
+            elif self.cl < self.b.tot - 1:
+                self.cl += 1
+                self.cc = 0
+        self._sync()
+
+    def _save(self):
+        try:
+            self.b.save()
+            self._say("SAVED!")
+            return True
+        except OSError:
+            self._say("RO FS!", 2.5)
+            return False
+
+    def _items(self):
+        """Build the popup menu entries including the filesystem Write switch."""
+        q = "Quit! (Unsaved)" if (self.b.mod and self.cq) else "Quit"
+        return (
+            "Save",
+            "Save & Quit",
+            q,
+            "Write: " + ("ON" if self._is_rw() else "OFF"),
+            "Line#: " + ("ON" if self.nums else "OFF"),
+            "HUD: " + ("ON" if self.pin else "OFF"),
+            "Cancel",
+        )
+
+    def _draw_row(self, i):
+        bm, w, h = self.bm, self.w, self.h
+        y = 10 + i * 7
+        _fill(bm, w, h, 0, y - 1, w - 2, 7, 0)
+        li = self.tl + i
+        if li < self.b.tot:
+            gut = self._gut()
+            nw = max(0, gut - 1)
+            tc = max(4, self.cols - gut)
+            x = 2
+            if self.nums:
+                ns = str(li + 1)
+                ns = (" " * (nw - len(ns)) + ns) if len(ns) < nw else ns[-nw:]
+                _txt(bm, w, h, ns, x, y, 3 if li == self.cl else 2)
+                x += gut * 5
+            vis = self.b.get(li)[self.co : self.co + tc]
+            if li == self.cl:
+                rc = self.cc - self.co
+                for ci, ch in enumerate(vis):
+                    cx = x + ci * 5
+                    if ci == rc:
+                        _fill(bm, w, h, cx - 1, y - 1, 5, 7, 3)
+                        _ch(bm, w, h, ch, cx, y, 0)
+                    elif ch != " ":
+                        _ch(bm, w, h, ch, cx, y, 1)
+                if rc == len(vis) and 0 <= rc < tc:
+                    _fill(bm, w, h, x + rc * 5 - 1, y - 1, 5, 7, 3)
+            else:
+                _txt(bm, w, h, vis, x, y, 1)
+        else:
+            _txt(bm, w, h, "~", 2, y, 2)
+
+    def render(self, full=False):
+        bm, w, h = self.bm, self.w, self.h
+        hbg, hfg, hac = (3, 0, 2) if self.kbm else (2, 1, 3)
+        st = (self.tl, self.co, self.b.tot, self.nums, self.kbm, self.mnu, self.b.mod)
+
+        if full or st != self._st or self.mnu:
+            bm.fill(0)
+            # Header
+            _fill(bm, w, h, 0, 0, w, 9, hbg)
+            bdg = "[KB]" if self.kbm else "[NAV]"
+            mod = "*" if self.b.mod else ""
+            ttl = self.fn[: max(1, (w - 4) // 5 - len(bdg) - len(mod) - 1)] + mod
+            _txt(bm, w, h, ttl, 2, 2, hfg)
+            _txt(bm, w, h, bdg, w - len(bdg) * 5 - 1, 2, hac)
+
+            # Text lines
+            for i in range(self.rows):
+                self._draw_row(i)
+
+            # Scrollbar
+            tot = self.b.tot
+            _fill(bm, w, h, w - 2, 10, 2, self.vh, 2)
+            if tot > 0:
+                th = max(4, (self.vh * min(self.rows, tot)) // tot)
+                ty = 10 + ((self.vh - th) * self.tl) // max(1, tot - self.rows)
+                _fill(bm, w, h, w - 2, ty, 2, th, 3)
+        else:
+            # Fast partial redraw: only update previous & current cursor rows
+            for li in (self._pcl, self.cl):
+                r = li - self.tl
+                if 0 <= r < self.rows:
+                    self._draw_row(r)
+
+        self._st = st
+        self._pcl = self.cl
+
+        # Footer
+        fy = h - 10
+        _fill(bm, w, h, 0, fy, w, 10, hbg)
+        if self.msg and time.monotonic() < self.mt:
+            _txt(bm, w, h, self.msg, 2, fy + 2, hfg)
+        else:
+            self.msg = ""
+            lt = f" L{self.kb.layer}" if self.kb else ""
+            st_s = f"{self.cl + 1}:{self.cc + 1}{lt}"
+            _txt(bm, w, h, st_s, 2, fy + 2, hfg)
+            _txt(bm, w, h, "SEL ST", w - 31, fy + 2, hac)
+
+        # Menu popup
+        if self.mnu:
+            its = self._items()
+            mw, mh = 100, 14 + len(its) * 10
+            mx, my = (w - mw) // 2, (h - mh) // 2
+            _fill(bm, w, h, mx, my, mw, mh, 0)
+            _fill(bm, w, h, mx, my, mw, 1, 3)
+            _fill(bm, w, h, mx, my + mh - 1, mw, 1, 3)
+            _fill(bm, w, h, mx, my, 1, mh, 3)
+            _fill(bm, w, h, mx + mw - 1, my, 1, mh, 3)
+            _fill(bm, w, h, mx + 1, my + 1, mw - 2, 9, 2)
+            _txt(bm, w, h, "MENU", mx + 5, my + 3, 1)
+            for idx, lb in enumerate(its):
+                iy = my + 12 + idx * 10
+                if idx == self.mi:
+                    _fill(bm, w, h, mx + 2, iy - 1, mw - 4, 9, 3)
+                    _txt(bm, w, h, ">" + lb, mx + 4, iy + 1, 0)
+                else:
+                    _txt(bm, w, h, " " + lb, mx + 4, iy + 1, 1)
+
+        if self.hg and self.kb:
+            sh = (not self.mnu) and (self.kbm or self.pin)
+            self.hg.hidden = not sh
+            if sh:
+                self.kb.joy_capture = self.kbm
+                self.kb.update_hud()
+
+        self.d.refresh()
+
+    def _mat(self):
+        if not self.kb:
+            return None
+        c = self.kb.get_pressed()
+        now = time.monotonic()
+        if c is None:
+            self._mc = None
+            return None
+        if c != self._mc and (now - self._mt) >= self.kb.debounce_s:
+            self._mc, self._mt = c, now
+            return self.kb._activate_coords(c)
+        return None
+
+    def run(self):
+        jx = jy = keys = None
+        old = self.d.root_group
+        old_ar = self.d.auto_refresh
+        pjc = getattr(self.kb, "joy_capture", True) if self.kb else True
+        try:
+            if analogio and hasattr(board, "JOYSTICK_X"):
+                jx = analogio.AnalogIn(board.JOYSTICK_X)
+                jy = analogio.AnalogIn(board.JOYSTICK_Y)
+            if _kp and hasattr(board, "BUTTON_CLOCK"):
+                keys = _kp.ShiftRegisterKeys(
+                    clock=board.BUTTON_CLOCK, data=board.BUTTON_OUT,
+                    latch=board.BUTTON_LATCH, key_count=4, value_when_pressed=True,
+                )
+            self.d.auto_refresh = False
+            self.d.root_group = self.grp
+            self.render(True)
+            ld, nr = (0, 0), 0.0
+
+            while True:
+                dr = False
+                if self.msg and time.monotonic() >= self.mt:
+                    self.msg, dr = "", True
+                if not self.mnu:
+                    ch = self._mat()
+                    if ch is not None:
+                        self._ins(ch)
+                        dr = True
+                if keys:
+                    while True:
+                        ev = keys.events.get()
+                        if ev is None:
+                            break
+                        if not ev.pressed:
+                            continue
+                        k = ev.key_number
+                        if self.mnu:
+                            if k == 0:
+                                self.mnu = self.cq = False
+                            elif k in (1, 2):
+                                if self.mi == 0:
+                                    self._save()
+                                    self.mnu = self.cq = False
+                                elif self.mi == 1:
+                                    if self._save():
+                                        return
+                                    self.mnu = False
+                                elif self.mi == 2:
+                                    if not self.b.mod or self.cq:
+                                        return
+                                    self.cq = True
+                                elif self.mi == 3:
+                                    # Toggle RW in-place so user can immediately Save
+                                    self._toggle_rw()
+                                    self.cq = False
+                                elif self.mi == 4:
+                                    self.nums = not self.nums
+                                    self._sync()
+                                    self.mnu = False
+                                elif self.mi == 5:
+                                    self.pin = not self.pin
+                                    self.mnu = False
+                                else:
+                                    self.mnu = self.cq = False
+                            dr = True
+                            continue
+                        if k == 2:
+                            self.mnu, self.mi, self.cq = True, 0, False
+                        elif k == 3:
+                            if self.kb:
+                                self.kbm = not self.kbm
+                            else:
+                                self._say("NO KB")
+                        elif k == 1:
+                            if self.kbm and self.kb:
+                                ch = self.kb._activate_coords((self.kb.sel_x, self.kb.sel_y))
+                                if ch is not None:
+                                    self._ins(ch)
+                            else:
+                                self._ins("\n")
+                        elif k == 0:
+                            self._bs()
+                        dr = True
+                if jx and jy:
+                    xv, yv = jx.value, jy.value
+                    dx = -1 if xv < 18000 else (1 if xv > 47000 else 0)
+                    dy = -1 if yv < 18000 else (1 if yv > 47000 else 0)
+                    cd, fire = (dx, dy), False
+                    if cd == (0, 0):
+                        ld = (0, 0)
+                    else:
+                        now = time.monotonic()
+                        if cd != ld:
+                            ld, nr, fire = cd, now + 0.25, True
+                        elif now >= nr:
+                            nr, fire = now + 0.08, True
+                    if fire:
+                        if self.mnu:
+                            if dy:
+                                self.mi = (self.mi + dy) % len(self._items())
+                                self.cq, dr = False, True
+                        elif self.kbm and self.kb:
+                            self.kb.sel_x = (self.kb.sel_x + dx) % 4
+                            self.kb.sel_y = (self.kb.sel_y + dy) % 4
+                            self.kb.update_hud()
+                            self.d.refresh()
+                        else:
+                            self._mv(dx, dy)
+                            dr = True
+                if dr:
+                    self.render()
+                else:
+                    time.sleep(0.015)
+        finally:
+            for dev in (jx, jy, keys):
+                if dev:
+                    try:
+                        dev.deinit()
+                    except Exception:
+                        pass
+            if self.kb:
+                self.kb.joy_capture = pjc
+            try:
+                self.d.root_group = old
+                self.d.auto_refresh = old_ar
+            except Exception:
+                pass
+
+
+def main():
+    gc.collect()
+    nums, tgt = False, None
+    for a in sys.argv[1:]:
+        if a == "-n":
+            nums = True
+        elif not a.startswith("-") and tgt is None:
+            tgt = a
+    if not tgt:
+        print("Usage: edit [-n] <file>")
+        exit(1)
+    buf = Buf(_abs(tgt))
+    disp = getattr(board, "DISPLAY", None) if board else None
+    try:
+        if not (disp and displayio and FONT_4X5):
+            print("No PyGamer display.")
+            return
+        kb = _kb()
+        pc = getattr(kb, "shell_capture", None) if kb else None
+        if pc is not None:
+            kb.shell_capture = False
+        try:
+            Ed(disp, buf, nums, kb).run()
+        finally:
+            if pc is not None:
+                kb.shell_capture = pc
+    finally:
+        buf.clean()
+        gc.collect()
+
+
+main()

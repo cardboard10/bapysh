@@ -1,0 +1,71 @@
+"""
+bapysh command: rw
+Immediately takes over CircuitPython's internal filesystem ("/") for Python
+by cutting off the host PC's CIRCUITPY USB drive using
+storage.unsafe_disable_usb_drive() ù no boot.py or reboot required.
+
+Usage:
+    rw          -> Cut off PC USB drive and open "/" as read/write for Python
+    rw usb      -> Give the CIRCUITPY USB drive back to the host PC
+    rw ro       -> Remount "/" as read-only for Python
+    rw status   -> Show current mount status
+"""
+
+import sys
+import storage
+
+
+def main():
+    mode = sys.argv[1].lower() if len(sys.argv) > 1 else "rw"
+
+    if mode == "status":
+        try:
+            mnt = storage.getmount("/")
+            state = "read-only" if mnt.readonly else "read/write"
+            print(f"/ is mounted {state} for Python")
+        except Exception as err:
+            print(f"Could not read mount status: {err}")
+            exit(1)
+        return
+
+    if mode in ("rw", "write", "on", "takeover"):
+        try:
+            # Cut off the PC's USB mass storage drive on the fly (CircuitPython 10+)
+            if hasattr(storage, "unsafe_disable_usb_drive"):
+                storage.unsafe_disable_usb_drive()
+            # Ensure "/" is mounted read/write for Python
+            if storage.getmount("/").readonly:
+                storage.remount("/", readonly=False)
+            print("PC USB drive disconnected; / is now read/write for Python.")
+        except Exception as err:
+            print(f"Failed to enable read/write: {err}")
+            exit(1)
+        return
+
+    if mode in ("usb", "pc", "off"):
+        try:
+            if hasattr(storage, "enable_usb_drive"):
+                storage.enable_usb_drive()
+                print("CIRCUITPY USB drive restored to host PC.")
+            else:
+                print("enable_usb_drive() is not available on this build.")
+                exit(1)
+        except Exception as err:
+            print(f"Failed to restore USB drive: {err}")
+            exit(1)
+        return
+
+    if mode in ("ro", "readonly"):
+        try:
+            storage.remount("/", readonly=True)
+            print("Remounted / as read-only for Python.")
+        except Exception as err:
+            print(f"Failed to remount read-only: {err}")
+            exit(1)
+        return
+
+    print("Usage: rw [rw|usb|ro|status]")
+    exit(1)
+
+
+main()

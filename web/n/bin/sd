@@ -1,0 +1,76 @@
+"""
+bapysh command: mountsd
+Mounts or unmounts the Adafruit PyGamer's built-in microSD card slot at /sd.
+
+Usage:
+    mountsd          -> Mounts microSD card to /sd
+    mountsd -u       -> Unmounts /sd (also accepts: unmount, umount)
+    mountsd <path>   -> Mounts microSD card to a custom mount point
+"""
+
+import sys
+import os
+import board
+import storage
+
+try:
+    import sdcardio
+except ImportError:
+    sdcardio = None
+
+
+def is_mounted(mount_point):
+    """Returns True if mount_point already has a mounted filesystem."""
+    try:
+        storage.getmount(mount_point)
+        return True
+    except Exception:
+        return False
+
+
+def main():
+    args = sys.argv[1:]
+
+    # Handle unmount request
+    if args and args[0].lower() in ("-u", "unmount", "umount"):
+        mount_point = args[1] if len(args) > 1 else "/sd"
+        try:
+            storage.umount(mount_point)
+            print(f"Unmounted {mount_point}")
+        except Exception as err:
+            print(f"Unmount failed: {err}")
+            exit(1)
+        return
+
+    mount_point = args[0] if args else "/sd"
+    if not mount_point.startswith("/"):
+        mount_point = "/" + mount_point
+
+    if is_mounted(mount_point):
+        print(f"SD card is already mounted at {mount_point}")
+        return
+
+    if sdcardio is None:
+        print("sdcardio module is not available in this CircuitPython build.")
+        exit(1)
+
+    if not hasattr(board, "SD_CS"):
+        print("board.SD_CS pin not found on this board.")
+        exit(1)
+
+    try:
+        spi = board.SPI()
+        sdcard = sdcardio.SDCard(spi, board.SD_CS)
+        vfs = storage.VfsFat(sdcard)
+        storage.mount(vfs, mount_point)
+        count = len(os.listdir(mount_point))
+        print(f"Mounted SD card at {mount_point} ({count} items)")
+    except OSError as err:
+        print(f"SD card mount failed (is a FAT32 card inserted?): {err}")
+        exit(1)
+    except Exception as err:
+        print(f"Error mounting SD card: {err}")
+        exit(1)
+
+
+main()
