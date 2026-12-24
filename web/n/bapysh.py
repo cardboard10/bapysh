@@ -7,7 +7,7 @@ def debug2(e):
         import traceback
         tb_list = traceback.extract_tb(e.__traceback__)
         last_frame = tb_list[-1]
-        print(last_frame.filename,last_frame.lineno-len(sh.init.split("\n")),last_frame.line,e)
+        print(last_frame.filename,last_frame.lineno-len(str(sh.init).split("\n")),last_frame.line,e)
 debug=print
 
 import gc
@@ -246,9 +246,9 @@ def abs_path(argv):
                         argv[i]=home+argv[i][2:]
                 elif argv[i].startswith("../"):
                         if pwd.endswith("/"):
-                                np="/".join(pwd.split("/")[:-2])
+                                np="/".join(str(pwd).split("/")[:-2])
                         else:
-                                np="/".join(pwd.split("/")[:-1])
+                                np="/".join(split(pwd).split("/")[:-1])
                         if not np.startswith("/"):
                                 np="/"+np
                         if not np.endswith("/"):
@@ -257,7 +257,7 @@ def abs_path(argv):
         return argv
 def from_path(cmd):
         if not cmd.startswith("/"):
-                for bin_dir in sh.vars["PATH"].split(":"):
+                for bin_dir in str(sh.vars["PATH"]).split(":"):
                         if not bin_dir.endswith("/"): bin_dir+="/"
                         try:
                                 open(bin_dir+cmd).close()
